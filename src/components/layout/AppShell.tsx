@@ -20,6 +20,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { SubscriptionStatusBanner } from '@/components/billing/SubscriptionStatusBanner';
 import { Button } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ordersApi } from '@/lib/api/endpoints';
@@ -246,6 +247,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
+
+      <SubscriptionStatusBanner />
 
       <main className="mx-auto max-w-[1600px] px-4 py-6 lg:px-6">{children}</main>
     </div>

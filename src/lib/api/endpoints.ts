@@ -2,6 +2,8 @@ import { apiRequest, bffAuthRequest } from './http';
 import type {
   ArrivePartRequestRequest,
   AssignTechnicianRequest,
+  BillingMethod,
+  CheckoutResponse,
   ClientSession,
   CreateFinancialTransactionRequest,
   CreatePartRequestRequest,
@@ -14,6 +16,7 @@ import type {
   FinancialSummaryResponse,
   FinancialTransactionResponse,
   ForgotPasswordRequest,
+  InvoiceResponse,
   ItemPaymentSummaryResponse,
   ItemPhotoResponse,
   ItemStatus,
@@ -27,11 +30,13 @@ import type {
   PartRequestResponse,
   PartRequestStatus,
   PartRequestSummaryResponse,
+  PlanCode,
   RegisterTenantRequest,
   RepairProfitabilityResponse,
   ResetPasswordRequest,
   ServiceOrderItemResponse,
   ServiceOrderResponse,
+  SubscriptionResponse,
   SupplierResponse,
   TechnicianOptionResponse,
   TenantModuleResponse,
@@ -350,4 +355,27 @@ export const financeApi = {
 
 export const integrationsApi = {
   listModules: () => apiRequest<TenantModuleResponse[]>('/api/v1/integrations/modules'),
+};
+
+export const billingApi = {
+  getSubscription: () => apiRequest<SubscriptionResponse>('/api/v1/billing/subscription'),
+
+  startCheckout: (payload: { planCode: PlanCode; billingMethod?: BillingMethod }) =>
+    apiRequest<CheckoutResponse>('/api/v1/billing/checkout', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  changePlan: (payload: { planCode: PlanCode; billingMethod?: BillingMethod }) =>
+    apiRequest<SubscriptionResponse>('/api/v1/billing/change-plan', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  cancelSubscription: () =>
+    apiRequest<SubscriptionResponse>('/api/v1/billing/cancel', {
+      method: 'POST',
+    }),
+
+  listInvoices: () => apiRequest<InvoiceResponse[]>('/api/v1/billing/invoices'),
 };

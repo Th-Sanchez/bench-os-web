@@ -3,6 +3,7 @@ import type { ProblemDetail } from '@/lib/types/api';
 
 export class ApiError extends Error {
   readonly status: number;
+  readonly code?: string;
   readonly problem?: ProblemDetail;
   readonly requestId?: string;
   readonly retryAfterSeconds?: number;
@@ -17,6 +18,7 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = problem?.code;
     this.problem = problem;
     this.requestId = requestId ?? problem?.requestId;
     this.retryAfterSeconds = retryAfterSeconds ?? problem?.retryAfterSeconds;
@@ -24,9 +26,14 @@ export class ApiError extends Error {
 }
 
 let unauthorizedHandler: (() => void) | null = null;
+let paymentRequiredHandler: ((error: ApiError) => void) | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
+}
+
+export function setPaymentRequiredHandler(handler: ((error: ApiError) => void) | null): void {
+  paymentRequiredHandler = handler;
 }
 
 export interface RequestOptions {
@@ -125,6 +132,9 @@ async function performFetch<T>(url: string, options: RequestOptions = {}): Promi
       requestId,
       Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : problem?.retryAfterSeconds
     );
+    if (response.status === 402 && paymentRequiredHandler) {
+      paymentRequiredHandler(apiError);
+    }
     captureWebApiError(apiError, {
       method,
       path: url.split('?')[0] ?? url,

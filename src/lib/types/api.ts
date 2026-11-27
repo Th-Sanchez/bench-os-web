@@ -55,6 +55,7 @@ export interface ProblemDetail {
   title?: string;
   status?: number;
   detail?: string;
+  code?: string;
   errors?: Record<string, string>;
   timestamp?: string;
   requestId?: string;
@@ -655,4 +656,48 @@ export interface TenantModuleResponse {
   enabled: boolean;
   config: Record<string, unknown>;
   updatedAt: string | null;
+}
+
+// Billing & Subscriptions (3.2)
+export type PlanCode = 'TRIAL' | 'SOLO' | 'TEAM' | 'CUSTOM';
+export type SubscriptionStatus = 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'EXPIRED';
+export type BillingProvider = 'ASAAS' | 'MERCADO_PAGO' | 'STRIPE' | 'MANUAL';
+export type BillingMethod = 'UNDEFINED' | 'PIX' | 'CREDIT_CARD' | 'BOLETO';
+export type PlanFeature = 'TECHNICIAN_COMMISSIONS' | 'WORKSHOP_ANALYTICS' | 'SHOP_BRANDING';
+
+export interface SubscriptionResponse {
+  tenantId: string;
+  planCode: PlanCode;
+  pendingPlanCode: PlanCode | null;
+  status: SubscriptionStatus;
+  billingExempt: boolean;
+  readOnly: boolean;
+  gatewayConfigured: boolean;
+  maxActiveUsers: number;
+  activeUsersCount: number;
+  trialEndsAt: string | null;
+  daysRemainingInTrial: number | null;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  gracePeriodEndsAt: string | null;
+  canceledAt: string | null;
+  gatewayProvider: BillingProvider;
+  latestInvoiceUrl: string | null;
+  features: PlanFeature[];
+}
+
+export interface CheckoutResponse {
+  subscription: SubscriptionResponse;
+  checkoutUrl: string | null;
+}
+
+export interface InvoiceResponse {
+  id: string;
+  status: string | null;
+  value: number;
+  billingType: string | null;
+  dueDate: string | null;
+  paymentDate: string | null;
+  invoiceUrl: string | null;
+  description: string | null;
 }

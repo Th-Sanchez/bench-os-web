@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ClipboardCheck,
+  CreditCard,
   Globe,
   ImagePlus,
   KeyRound,
@@ -27,6 +29,7 @@ import {
   UserX,
   X,
 } from 'lucide-react';
+import { BillingSettingsPanel } from '@/components/settings/BillingSettingsPanel';
 import {
   Button,
   Card,
@@ -132,18 +135,20 @@ function resizeImageFileToDataUrl(file: File, maxSize = 256): Promise<string> {
   });
 }
 
-type SettingsTab = 'workshop' | 'operations' | 'team' | 'device';
+type SettingsTab = 'workshop' | 'operations' | 'team' | 'billing' | 'device';
 
-export default function SettingsPage() {
+function SettingsPageContent() {
   const { locale, setLocale, t } = useI18n();
   const { session } = useAuth();
   const { labelFormat, setLabelFormat } = usePrintPreferences();
+  const searchParams = useSearchParams();
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const role = session?.user.role;
   const isOwnerRole = canManageShopSettings(role);
   const canTeam = canManageTeam(role);
+  const requestedTab = searchParams.get('tab') as SettingsTab | null;
   const [selectedTab, setSelectedTab] = useState<SettingsTab | null>(null);
 
   const settingsQuery = useQuery({
@@ -633,6 +638,19 @@ export default function SettingsPage() {
           },
         ]
       : []),
+    ...(isOwnerRole
+      ? [
+          {
+            id: 'billing' as SettingsTab,
+            label: locale === 'en' ? 'Plan & Billing' : 'Plano & Assinatura',
+            subtitle:
+              locale === 'en'
+                ? 'Current plan, invoices & cancellation'
+                : 'Plano atual, faturas e cancelamento',
+            Icon: CreditCard,
+          },
+        ]
+      : []),
     {
       id: 'device' as SettingsTab,
       label: locale === 'en' ? 'Printing & Language' : 'Impressão & Idioma',
@@ -644,9 +662,10 @@ export default function SettingsPage() {
     },
   ];
 
+  const desiredTab = selectedTab ?? requestedTab;
   const activeTab: SettingsTab =
-    selectedTab && visibleTabs.some((tab) => tab.id === selectedTab)
-      ? selectedTab
+    desiredTab && visibleTabs.some((tab) => tab.id === desiredTab)
+      ? desiredTab
       : visibleTabs[0].id;
 
   return (
@@ -1706,7 +1725,10 @@ export default function SettingsPage() {
             </>
           )}
 
-          {/* ==================== TAB 4: PRINTING & LANGUAGE ==================== */}
+          {/* ==================== TAB 4: PLAN & BILLING ==================== */}
+          {activeTab === 'billing' && isOwnerRole && <BillingSettingsPanel />}
+
+          {/* ==================== TAB 5: PRINTING & LANGUAGE ==================== */}
           {activeTab === 'device' && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Card className="p-5 space-y-3">
@@ -1943,5 +1965,13 @@ export default function SettingsPage() {
         </Field>
       </Modal>
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <SettingsPageContent />
+    </Suspense>
   );
 }
