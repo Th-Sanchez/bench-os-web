@@ -2,6 +2,15 @@ export type Role = 'OWNER' | 'ATTENDANT' | 'TECHNICIAN';
 
 export type CommissionBasis = 'LABOR_ONLY' | 'TOTAL_PRICE' | 'NET_PROFIT';
 
+export type DayOfWeek =
+  | 'SUNDAY'
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY';
+
 export type Voltage = 'V110' | 'V220' | 'BIVOLT' | 'BATTERY' | 'UNKNOWN';
 
 export type ItemStatus =
@@ -143,6 +152,7 @@ export interface TenantSettingsResponse {
   tenantId: string;
   defaultLaborCost: number;
   defaultEstimatedDays: number;
+  workingDays: DayOfWeek[];
   abandonmentDays: number;
   whatsappIntakeTemplate: string | null;
   whatsappQuoteTemplate: string | null;
@@ -174,6 +184,7 @@ export interface UpdateShopBrandingRequest {
 export interface UpdateTenantSettingsRequest {
   defaultLaborCost: number;
   defaultEstimatedDays: number;
+  workingDays?: DayOfWeek[];
   abandonmentDays: number;
   whatsappIntakeTemplate?: string;
   whatsappQuoteTemplate: string;
@@ -320,6 +331,10 @@ export interface AssignTechnicianRequest {
   technicianId: string | null;
   commissionPercent?: number | null;
   clearCommissionOverride?: boolean;
+}
+
+export interface UpdateEstimatedCompletionDateRequest {
+  estimatedCompletionDate: string | null;
 }
 
 export interface CommissionItemDetail {

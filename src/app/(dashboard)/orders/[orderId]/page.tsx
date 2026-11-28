@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  Calendar,
   Camera,
   CheckCircle2,
   Copy,
@@ -57,6 +58,7 @@ import {
   getWarrantyRemainingDays,
 } from '@/lib/utils/permissions';
 import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
+import { addWorkingDaysIso, formatLocalIsoDate } from '@/lib/utils/workingDays';
 
 const TRACKING_BASE = (
   process.env.NEXT_PUBLIC_TRACKING_BASE_URL || 'http://localhost:8080/track'
@@ -86,6 +88,8 @@ export default function OrderDetailPage({
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [deadlineModalOpen, setDeadlineModalOpen] = useState(false);
+  const [deadlineDraft, setDeadlineDraft] = useState('');
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [printMode, setPrintMode] = useState<'none' | 'labels' | 'receipt'>('none');
   const [paymentsByItem, setPaymentsByItem] = useState<Record<string, ItemPaymentSummaryResponse[]>>({});
@@ -151,6 +155,25 @@ export default function OrderDetailPage({
       toast.success(
         locale === 'en' ? 'Responsible technician updated' : 'Técnico responsável atualizado!'
       );
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : t.common.errorGeneric);
+    },
+  });
+
+  const updateDeadlineMutation = useMutation({
+    mutationFn: (estimatedCompletionDate: string | null) =>
+      ordersApi.updateEstimatedCompletionDate(orderId, activeItem!.id, {
+        estimatedCompletionDate,
+      }),
+    onSuccess: async () => {
+      setDeadlineModalOpen(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['order', orderId] }),
+        queryClient.invalidateQueries({ queryKey: ['bench-queue'] }),
+        queryClient.invalidateQueries({ queryKey: ['orders'] }),
+      ]);
+      toast.success(locale === 'en' ? 'Estimated date updated' : 'Prazo previsto atualizado!');
     },
     onError: (err) => {
       toast.error(err instanceof ApiError ? err.message : t.common.errorGeneric);
@@ -247,6 +270,18 @@ export default function OrderDetailPage({
   );
   const canCancel = validNext.includes('CANCELLED');
   const canQuoteNow = canEditQuote(role) && canEditQuoteForStatus(activeItem.status);
+  const canEditDeadline =
+    !isReadOnly &&
+    activeItem.status !== 'DELIVERED' &&
+    activeItem.status !== 'DISCARDED' &&
+    activeItem.status !== 'CANCELLED' &&
+    activeItem.status !== 'REJECTED';
+
+  function openDeadlineModal() {
+    if (!activeItem) return;
+    setDeadlineDraft(activeItem.estimatedCompletionDate ?? formatLocalIsoDate(new Date()));
+    setDeadlineModalOpen(true);
+  }
 
   return (
     <>
@@ -388,9 +423,21 @@ export default function OrderDetailPage({
                 </div>
                 <div>
                   <span className="text-slate-500">{locale === 'en' ? 'Estimated' : 'Previsão'}</span>
-                  <p className="mt-0.5 font-mono font-semibold text-slate-800">
-                    {formatDate(activeItem.estimatedCompletionDate, locale)}
-                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <p className="font-mono font-semibold text-slate-800">
+                      {formatDate(activeItem.estimatedCompletionDate, locale)}
+                    </p>
+                    {canEditDeadline && (
+                      <button
+                        type="button"
+                        onClick={openDeadlineModal}
+                        className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+                      >
+                        <Calendar className="h-3 w-3" />
+                        {locale === 'en' ? 'Edit' : 'Alterar prazo'}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <span className="text-slate-500">{locale === 'en' ? 'Warranty' : 'Garantia'}</span>
@@ -978,6 +1025,87 @@ export default function OrderDetailPage({
         orderId={orderId}
         orderNumber={order.orderNumber}
       />
+
+      <Modal
+        open={deadlineModalOpen}
+        onClose={() => setDeadlineModalOpen(false)}
+        size="sm"
+        title={
+          locale === 'en'
+            ? `Change Estimated Date · #${activeItem.tag}`
+            : `Alterar prazo previsto · #${activeItem.tag}`
+        }
+        footer={
+          <>
+            {activeItem.estimatedCompletionDate && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mr-auto text-slate-500 hover:text-red-600"
+                loading={updateDeadlineMutation.isPending}
+                onClick={() => updateDeadlineMutation.mutate(null)}
+              >
+                {locale === 'en' ? 'Clear date' : 'Remover prazo'}
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setDeadlineModalOpen(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!deadlineDraft}
+              loading={updateDeadlineMutation.isPending}
+              onClick={() => updateDeadlineMutation.mutate(deadlineDraft || null)}
+            >
+              {t.common.save}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-slate-600">
+              {locale === 'en' ? 'Quick shortcuts (working days)' : 'Atalhos rápidos (dias úteis da oficina)'}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {[1, 2, 3, 5, 7].map((days) => {
+                const candidate = addWorkingDaysIso(days, settingsQuery.data?.workingDays);
+                const isSelected = deadlineDraft === candidate;
+                return (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => setDeadlineDraft(candidate)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                      isSelected
+                        ? 'border-blue-600 bg-blue-50 text-blue-700'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    +{days} {locale === 'en' ? (days === 1 ? 'day' : 'days') : days === 1 ? 'dia útil' : 'dias úteis'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <Field
+            label={locale === 'en' ? 'Estimated completion date' : 'Data prevista de conclusão'}
+            hint={
+              locale === 'en'
+                ? 'Useful for holidays, busy weeks or special part orders. Updated immediately on /track.'
+                : 'Útil para feriados, semana cheia ou peça específica. Atualiza imediatamente no /track do cliente.'
+            }
+          >
+            <input
+              type="date"
+              value={deadlineDraft}
+              onChange={(e) => setDeadlineDraft(e.target.value)}
+              className={`${inputClassName} font-mono`}
+            />
+          </Field>
+        </div>
+      </Modal>
 
       <Modal
         open={cancelModalOpen}
