@@ -8,7 +8,7 @@ import { customersApi } from '@/lib/api/endpoints';
 import { ApiError } from '@/lib/api/http';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import type { CustomerResponse } from '@/lib/types/api';
-import { maskCpfCnpj, maskPhoneBR, unmaskDigits } from '@/lib/utils/masks';
+import { maskCpfCnpj, maskPhoneBR, unmaskCpfCnpj, unmaskDigits } from '@/lib/utils/masks';
 
 function CustomerFormInner({
   onClose,
@@ -33,7 +33,7 @@ function CustomerFormInner({
       const payload = {
         name: name.trim(),
         phone: unmaskDigits(phone),
-        document: unmaskDigits(document) || undefined,
+        document: unmaskCpfCnpj(document) || undefined,
         notes: notes.trim() || undefined,
       };
       return customer ? customersApi.update(customer.id, payload) : customersApi.create(payload);

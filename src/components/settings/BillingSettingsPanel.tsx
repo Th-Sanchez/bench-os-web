@@ -35,7 +35,7 @@ const PLAN_CARDS_PT: PlanCardMeta[] = [
   {
     code: 'SOLO',
     name: 'Solo',
-    priceMonthly: 'R$ 49',
+    priceMonthly: 'R$ 39',
     tagline: 'Para técnico autônomo ou oficina tocada pelo dono.',
     maxUsers: 1,
     features: [
@@ -50,7 +50,7 @@ const PLAN_CARDS_PT: PlanCardMeta[] = [
   {
     code: 'TEAM',
     name: 'Equipe',
-    priceMonthly: 'R$ 99',
+    priceMonthly: 'R$ 59',
     badge: 'Mais escolhido',
     tagline: 'Para assistências com balcão, técnicos e controle de comissões.',
     maxUsers: 5,
@@ -69,7 +69,7 @@ const PLAN_CARDS_EN: PlanCardMeta[] = [
   {
     code: 'SOLO',
     name: 'Solo',
-    priceMonthly: 'R$ 49',
+    priceMonthly: 'R$ 39',
     tagline: 'For independent technicians or single-owner shops.',
     maxUsers: 1,
     features: [
@@ -84,7 +84,7 @@ const PLAN_CARDS_EN: PlanCardMeta[] = [
   {
     code: 'TEAM',
     name: 'Team',
-    priceMonthly: 'R$ 99',
+    priceMonthly: 'R$ 59',
     badge: 'Most popular',
     tagline: 'For workshops with front desk, technicians and commissions.',
     maxUsers: 5,
@@ -313,11 +313,11 @@ export function BillingSettingsPanel() {
   const planCards = locale === 'en' ? PLAN_CARDS_EN : PLAN_CARDS_PT;
   const planDisplayName =
     sub.planCode === 'SOLO'
-      ? 'Solo (R$ 49/mês)'
+      ? 'Solo (R$ 39/mês)'
       : sub.planCode === 'TEAM'
         ? locale === 'en'
-          ? 'Team (R$ 99/mês)'
-          : 'Equipe (R$ 99/mês)'
+          ? 'Team (R$ 59/mês)'
+          : 'Equipe (R$ 59/mês)'
         : sub.planCode === 'CUSTOM'
           ? locale === 'en'
             ? 'Custom'
@@ -769,20 +769,20 @@ export function BillingSettingsPanel() {
         title={
           confirmPlanChange === 'TEAM'
             ? locale === 'en'
-              ? 'Upgrade to Team (R$ 99/mo)?'
-              : 'Fazer upgrade para o plano Equipe (R$ 99/mês)?'
+              ? 'Upgrade to Team (R$ 59/mo)?'
+              : 'Fazer upgrade para o plano Equipe (R$ 59/mês)?'
             : locale === 'en'
-              ? 'Switch to Solo (R$ 49/mo)?'
-              : 'Migrar para o plano Solo (R$ 49/mês)?'
+              ? 'Switch to Solo (R$ 39/mo)?'
+              : 'Migrar para o plano Solo (R$ 39/mês)?'
         }
         description={
           confirmPlanChange === 'TEAM'
             ? locale === 'en'
-              ? 'Team features (up to 5 users, commissions, analytics & branding) unlock immediately and your next recurring invoice updates to R$ 99/month.'
-              : 'Os recursos do plano Equipe (até 5 usuários, comissões, indicadores e identidade visual) são liberados na hora e sua assinatura recorrente passa para R$ 99/mês.'
+              ? 'Team features (up to 5 users, commissions, analytics & branding) unlock immediately and your next recurring invoice updates to R$ 59/month.'
+              : 'Os recursos do plano Equipe (até 5 usuários, comissões, indicadores e identidade visual) são liberados na hora e sua assinatura recorrente passa para R$ 59/mês.'
             : locale === 'en'
-              ? 'Your recurring subscription updates to R$ 49/month (1 active user). Historical data is preserved.'
-              : 'Sua assinatura recorrente passa para R$ 49/mês (1 usuário ativo). Nenhum dado histórico é apagado.'
+              ? 'Your recurring subscription updates to R$ 39/month (1 active user). Historical data is preserved.'
+              : 'Sua assinatura recorrente passa para R$ 39/mês (1 usuário ativo). Nenhum dado histórico é apagado.'
         }
         confirmLabel={locale === 'en' ? 'Confirm change' : 'Confirmar alteração'}
       />
