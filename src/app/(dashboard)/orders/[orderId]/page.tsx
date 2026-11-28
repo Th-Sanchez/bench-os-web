@@ -649,7 +649,15 @@ export default function OrderDetailPage({
                       ? locale === 'en'
                         ? 'Covered Warranty (R$ 0)'
                         : 'Coberto em Garantia (R$ 0)'
-                      : t.status[target]}
+                      : target === 'QUOTE_SENT'
+                        ? activeItem.status === 'DIAGNOSING'
+                          ? locale === 'en'
+                            ? 'Send Quote'
+                            : 'Enviar Orçamento'
+                          : locale === 'en'
+                            ? 'Reopen Quote'
+                            : 'Reabrir Orçamento'
+                        : t.status[target]}
                   </Button>
                 ))}
 
@@ -754,6 +762,30 @@ export default function OrderDetailPage({
                   </Button>
                 )}
               </div>
+
+              {activeItem.status === 'DIAGNOSING' &&
+                (activeItem.totalPrice > 0 ||
+                  Boolean(activeItem.technicalDiagnosis) ||
+                  (activeItem.quoteOptions?.length ?? 0) > 0) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+                    <span>
+                      {locale === 'en'
+                        ? 'Internal draft — hidden from customer on /track until you click Quote Sent.'
+                        : 'Rascunho interno — oculto no /track até clicar em Enviar Orçamento.'}
+                    </span>
+                    {canTransitionToStatus(role, 'QUOTE_SENT') && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={isReadOnly}
+                        loading={transitionMutation.isPending}
+                        onClick={() => transitionMutation.mutate({ status: 'QUOTE_SENT' })}
+                      >
+                        {locale === 'en' ? 'Send Quote' : 'Enviar Orçamento'}
+                      </Button>
+                    )}
+                  </div>
+                )}
 
               {activeItem.quoteOptions && activeItem.quoteOptions.length > 1 && (
                 <div className="space-y-2 rounded-xl border border-blue-200/80 bg-blue-50/40 p-3">
