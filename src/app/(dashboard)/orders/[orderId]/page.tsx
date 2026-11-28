@@ -56,6 +56,7 @@ import {
   getValidNextStatuses,
   getWarrantyRemainingDays,
 } from '@/lib/utils/permissions';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 
 const TRACKING_BASE = (
   process.env.NEXT_PUBLIC_TRACKING_BASE_URL || 'http://localhost:8080/track'
@@ -73,6 +74,7 @@ export default function OrderDetailPage({
 
   const { locale, t } = useI18n();
   const { session } = useAuth();
+  const { isReadOnly } = useSubscriptionAccess();
   const { labelFormat } = usePrintPreferences();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -570,6 +572,7 @@ export default function OrderDetailPage({
                   <Button
                     variant="success"
                     size="md"
+                    disabled={isReadOnly}
                     onClick={() => setDeliverModalOpen(true)}
                   >
                     <CheckCircle2 className="h-4 w-4" />
@@ -588,6 +591,7 @@ export default function OrderDetailPage({
                           : 'outline'
                     }
                     size="md"
+                    disabled={isReadOnly}
                     loading={transitionMutation.isPending}
                     onClick={() => transitionMutation.mutate({ status: target })}
                   >
@@ -606,6 +610,7 @@ export default function OrderDetailPage({
                   <Button
                     variant="outline"
                     size="md"
+                    disabled={isReadOnly}
                     onClick={() => setWarrantyModalOpen(true)}
                   >
                     <ShieldCheck className="h-4 w-4 text-violet-600" />
@@ -617,6 +622,7 @@ export default function OrderDetailPage({
                   <Button
                     variant="ghost"
                     size="md"
+                    disabled={isReadOnly}
                     className="text-red-600 hover:bg-red-50 hover:text-red-700"
                     onClick={() => setCancelModalOpen(true)}
                   >
@@ -693,6 +699,7 @@ export default function OrderDetailPage({
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={isReadOnly}
                     onClick={() => setQuoteModalOpen(true)}
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -748,6 +755,7 @@ export default function OrderDetailPage({
                                 <Button
                                   variant="success"
                                   size="sm"
+                                  disabled={isReadOnly}
                                   loading={transitionMutation.isPending}
                                   onClick={() =>
                                     transitionMutation.mutate({

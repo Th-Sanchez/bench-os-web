@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ordersApi } from '@/lib/api/endpoints';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import { canAccessFinance } from '@/lib/utils/permissions';
 
@@ -40,6 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { session, signOut } = useAuth();
+  const { isReadOnly } = useSubscriptionAccess();
   const { locale, toggleLocale, t } = useI18n();
   const toast = useToast();
 
@@ -127,12 +129,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="p-3">
-        <Link href="/orders/new" onClick={() => setMobileMenuOpen(false)}>
-          <Button variant="primary" size="md" className="w-full justify-center">
+        {isReadOnly ? (
+          <Button
+            variant="primary"
+            size="md"
+            disabled
+            className="w-full justify-center"
+            title={
+              locale === 'en'
+                ? 'Read-only mode active'
+                : 'Modo somente leitura ativo — regularize o plano para criar novas OS'
+            }
+          >
             <Plus className="h-4 w-4" />
             {t.nav.newOrder}
           </Button>
-        </Link>
+        ) : (
+          <Link href="/orders/new" onClick={() => setMobileMenuOpen(false)}>
+            <Button variant="primary" size="md" className="w-full justify-center">
+              <Plus className="h-4 w-4" />
+              {t.nav.newOrder}
+            </Button>
+          </Link>
+        )}
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1">

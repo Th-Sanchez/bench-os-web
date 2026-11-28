@@ -23,12 +23,14 @@ import {
 import { useToast } from '@/components/ui/ToastProvider';
 import { customersApi } from '@/lib/api/endpoints';
 import { ApiError } from '@/lib/api/http';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import type { CustomerResponse } from '@/lib/types/api';
 import { buildWhatsappDirectUrl, formatDate, maskCpfCnpj, maskPhoneBR } from '@/lib/utils/masks';
 
 export default function CustomersPage() {
   const { locale, t } = useI18n();
+  const { isReadOnly } = useSubscriptionAccess();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -69,6 +71,7 @@ export default function CustomersPage() {
         <Button
           variant="primary"
           size="sm"
+          disabled={isReadOnly}
           onClick={() => {
             setEditing(null);
             setFormOpen(true);
@@ -102,6 +105,7 @@ export default function CustomersPage() {
           title={t.common.noResults}
           action={
             <Button
+              disabled={isReadOnly}
               onClick={() => {
                 setEditing(null);
                 setFormOpen(true);
@@ -171,6 +175,7 @@ export default function CustomersPage() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            disabled={isReadOnly}
                             onClick={() => {
                               setEditing(customer);
                               setFormOpen(true);
@@ -181,6 +186,7 @@ export default function CustomersPage() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            disabled={isReadOnly}
                             className="text-red-600 hover:bg-red-50"
                             onClick={() => setDeleteTarget(customer)}
                           >

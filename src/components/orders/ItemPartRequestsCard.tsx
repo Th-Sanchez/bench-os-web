@@ -22,6 +22,7 @@ import { useToast } from '@/components/ui/ToastProvider';
 import { partRequestsApi } from '@/lib/api/endpoints';
 import { ApiError } from '@/lib/api/http';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import type { PartRequestResponse, ServiceOrderItemResponse } from '@/lib/types/api';
 import { formatBRL } from '@/lib/utils/masks';
@@ -35,6 +36,7 @@ interface ItemPartRequestsCardProps {
 export function ItemPartRequestsCard({ orderId, item }: ItemPartRequestsCardProps) {
   const { locale, t } = useI18n();
   const { session } = useAuth();
+  const { isReadOnly } = useSubscriptionAccess();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -138,6 +140,7 @@ export function ItemPartRequestsCard({ orderId, item }: ItemPartRequestsCardProp
               <Button
                 variant="outline"
                 size="sm"
+                disabled={isReadOnly}
                 onClick={() => {
                   setEditing(null);
                   setFormOpen(true);

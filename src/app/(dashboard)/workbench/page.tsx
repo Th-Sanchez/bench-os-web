@@ -28,6 +28,7 @@ import { ItemQuickDrawer } from '@/components/workbench/ItemQuickDrawer';
 import { ordersApi } from '@/lib/api/endpoints';
 import { ApiError } from '@/lib/api/http';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import {
   ACTIVE_BENCH_STATUSES,
   ITEM_STATUS_STYLES,
@@ -71,6 +72,7 @@ export default function WorkbenchPage() {
   const router = useRouter();
   const { locale, t } = useI18n();
   const { session } = useAuth();
+  const { isReadOnly } = useSubscriptionAccess();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -257,12 +259,19 @@ export default function WorkbenchPage() {
               {locale === 'en' ? 'Table' : 'Tabela'}
             </button>
           </div>
-          <Link href="/orders/new">
-            <Button variant="primary" size="sm">
+          {isReadOnly ? (
+            <Button variant="primary" size="sm" disabled>
               <Plus className="h-4 w-4" />
               {t.nav.newOrder}
             </Button>
-          </Link>
+          ) : (
+            <Link href="/orders/new">
+              <Button variant="primary" size="sm">
+                <Plus className="h-4 w-4" />
+                {t.nav.newOrder}
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -426,8 +435,10 @@ export default function WorkbenchPage() {
                     return (
                       <div
                         key={item.id}
-                        draggable
-                        onDragStart={() => setDraggingItem(item)}
+                        draggable={!isReadOnly}
+                        onDragStart={() => {
+                          if (!isReadOnly) setDraggingItem(item);
+                        }}
                         onDragEnd={() => {
                           setDraggingItem(null);
                           setDragOverColumn(null);

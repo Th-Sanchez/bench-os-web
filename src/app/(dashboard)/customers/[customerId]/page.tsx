@@ -22,6 +22,7 @@ import {
   WarrantyBadge,
 } from '@/components/ui/Primitives';
 import { customersApi, ordersApi } from '@/lib/api/endpoints';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import type { ServiceOrderItemResponse, ServiceOrderResponse } from '@/lib/types/api';
 import {
@@ -42,6 +43,7 @@ export default function CustomerProfilePage({
 }) {
   const { customerId } = use(params);
   const { locale, t } = useI18n();
+  const { isReadOnly } = useSubscriptionAccess();
 
   const [filter, setFilter] = useState<HistoryFilter>('ALL');
   const [editOpen, setEditOpen] = useState(false);
@@ -162,7 +164,7 @@ export default function CustomerProfilePage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+          <Button variant="outline" size="sm" disabled={isReadOnly} onClick={() => setEditOpen(true)}>
             <Pencil className="h-3.5 w-3.5" />
             {t.common.edit}
           </Button>
@@ -174,12 +176,19 @@ export default function CustomerProfilePage({
               </Button>
             </a>
           )}
-          <Link href={`/orders/new?customerId=${customer.id}`}>
-            <Button variant="primary" size="sm">
+          {isReadOnly ? (
+            <Button variant="primary" size="sm" disabled>
               <Plus className="h-4 w-4" />
               {t.nav.newOrder}
             </Button>
-          </Link>
+          ) : (
+            <Link href={`/orders/new?customerId=${customer.id}`}>
+              <Button variant="primary" size="sm">
+                <Plus className="h-4 w-4" />
+                {t.nav.newOrder}
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -240,6 +249,7 @@ export default function CustomerProfilePage({
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={isReadOnly}
                   onClick={() => setWarrantyTarget({ orderId: order.id, item })}
                 >
                   {locale === 'en' ? 'Return' : 'Retorno'}
