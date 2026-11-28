@@ -134,15 +134,16 @@ export default function WorkbenchPage() {
     return map;
   }, [allItems]);
 
-  const staleCount = useMemo(
+  const staleOver30ReadyCount = useMemo(
     () =>
       allItems.filter(
-        (item) =>
-          (item.status === 'READY_FOR_PICKUP' || item.status === 'REJECTED') &&
-          getWaitingDays(item) >= 30
+        (item) => item.status === 'READY_FOR_PICKUP' && getWaitingDays(item) >= 30
       ).length,
     [allItems]
   );
+
+  const rejectedWaitingCount = countsByStatus.get('REJECTED') ?? 0;
+  const staleAttentionCount = staleOver30ReadyCount + rejectedWaitingCount;
 
   const overdueCount = useMemo(
     () =>
@@ -216,11 +217,19 @@ export default function WorkbenchPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {staleCount > 0 && (
+          {staleAttentionCount > 0 && (
             <Link href="/orders/stale">
               <Button variant="outline" size="sm" className="border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
                 <Archive className="h-3.5 w-3.5" />
-                {staleCount} {locale === 'en' ? 'stale (+30d)' : 'parados (+30d)'}
+                {staleOver30ReadyCount > 0 && rejectedWaitingCount > 0
+                  ? locale === 'en'
+                    ? `${staleAttentionCount} stale/rejected`
+                    : `${staleOver30ReadyCount} parados · ${rejectedWaitingCount} ${rejectedWaitingCount === 1 ? 'recusado' : 'recusados'}`
+                  : rejectedWaitingCount > 0
+                    ? locale === 'en'
+                      ? `${rejectedWaitingCount} rejected`
+                      : `${rejectedWaitingCount} ${rejectedWaitingCount === 1 ? 'recusado' : 'recusados'}`
+                    : `${staleOver30ReadyCount} ${locale === 'en' ? 'stale (+30d)' : 'parados (+30d)'}`}
               </Button>
             </Link>
           )}
