@@ -178,6 +178,7 @@ function SettingsPageContent() {
   const [defaultLaborDraft, setDefaultLaborDraft] = useState<string | null>(null);
   const [defaultDaysDraft, setDefaultDaysDraft] = useState<string | null>(null);
   const [workingDaysDraft, setWorkingDaysDraft] = useState<DayOfWeek[] | null>(null);
+  const [dailyCapacityDraft, setDailyCapacityDraft] = useState<string | null>(null);
   const [abandonmentDaysDraft, setAbandonmentDaysDraft] = useState<string | null>(null);
   const [waIntakeDraft, setWaIntakeDraft] = useState<string | null>(null);
   const [waQuoteDraft, setWaQuoteDraft] = useState<string | null>(null);
@@ -210,6 +211,9 @@ function SettingsPageContent() {
     (serverSettings?.workingDays && serverSettings.workingDays.length > 0
       ? serverSettings.workingDays
       : DEFAULT_WORKING_DAYS);
+  const dailyCapacityInput =
+    dailyCapacityDraft ??
+    (serverSettings?.dailyRepairCapacity != null ? String(serverSettings.dailyRepairCapacity) : '');
   const abandonmentDays =
     abandonmentDaysDraft ?? (serverSettings ? String(serverSettings.abandonmentDays) : '180');
   const waIntake = toDisplayTemplate(
@@ -298,11 +302,15 @@ function SettingsPageContent() {
   const [commissionDraft, setCommissionDraft] = useState('0');
 
   const saveSettingsMutation = useMutation({
-    mutationFn: () =>
-      tenantSettingsApi.update({
+    mutationFn: () => {
+      const parsedCapacity = Number.parseInt(dailyCapacityInput.replace(/\D/g, ''), 10);
+      const hasCapacity = Number.isFinite(parsedCapacity) && parsedCapacity >= 1;
+      return tenantSettingsApi.update({
         defaultLaborCost: parseCurrencyBRL(defaultLaborInput),
         defaultEstimatedDays: Math.max(1, Number.parseInt(defaultDays, 10) || 3),
         workingDays,
+        dailyRepairCapacity: hasCapacity ? parsedCapacity : null,
+        clearDailyRepairCapacity: !hasCapacity,
         abandonmentDays: Math.max(30, Number.parseInt(abandonmentDays, 10) || 180),
         whatsappIntakeTemplate: toApiTemplate(waIntake.trim()) || undefined,
         whatsappQuoteTemplate: toApiTemplate(waQuote.trim()),
@@ -314,11 +322,13 @@ function SettingsPageContent() {
         pixReceiverCity: pixReceiverCity.trim(),
         technicianAssignmentEnabled,
         commissionBasis,
-      }),
+      });
+    },
     onSuccess: async () => {
       setDefaultLaborDraft(null);
       setDefaultDaysDraft(null);
       setWorkingDaysDraft(null);
+      setDailyCapacityDraft(null);
       setAbandonmentDaysDraft(null);
       setWaIntakeDraft(null);
       setWaQuoteDraft(null);
@@ -799,7 +809,7 @@ function SettingsPageContent() {
                   <Spinner />
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                       <Field label={locale === 'en' ? 'Default labor cost (R$)' : 'Mão de obra padrão (R$)'}>
                         <input
                           type="text"
@@ -813,7 +823,7 @@ function SettingsPageContent() {
                         label={
                           locale === 'en'
                             ? 'Default turnaround (working days)'
-                            : 'Prazo padrão após aprovação (dias úteis)'
+                            : 'Prazo padrão (dias úteis)'
                         }
                       >
                         <input
@@ -821,6 +831,27 @@ function SettingsPageContent() {
                           inputMode="numeric"
                           value={defaultDays}
                           onChange={(e) => setDefaultDaysDraft(maskInteger(e.target.value, 3))}
+                          className={`${inputClassName} font-mono`}
+                        />
+                      </Field>
+                      <Field
+                        label={
+                          locale === 'en'
+                            ? 'Max appliances / day (optional)'
+                            : 'Limite de aparelhos / dia'
+                        }
+                        hint={
+                          locale === 'en'
+                            ? 'Blank = unlimited. Auto-shifts to next open day.'
+                            : 'Vazio = ilimitado. Lotado, joga p/ próximo dia útil.'
+                        }
+                      >
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={dailyCapacityInput}
+                          onChange={(e) => setDailyCapacityDraft(maskInteger(e.target.value, 3))}
+                          placeholder={locale === 'en' ? 'Unlimited' : 'Ilimitado'}
                           className={`${inputClassName} font-mono`}
                         />
                       </Field>
