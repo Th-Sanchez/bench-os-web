@@ -10,12 +10,14 @@ import type {
   CreateServiceOrderRequest,
   CreateUserRequest,
   CreateWarrantyReturnRequest,
+  CustomerOriginsResponse,
   CustomerResponse,
   DailyCashClosingResponse,
   DeliverItemRequest,
   FinancialSummaryResponse,
   FinancialTransactionResponse,
   ForgotPasswordRequest,
+  GeocodeMissingResultResponse,
   InvoiceResponse,
   ItemPaymentSummaryResponse,
   ItemPhotoResponse,
@@ -146,6 +148,11 @@ export const customersApi = {
   search: (query?: string) =>
     apiRequest<CustomerResponse[]>('/api/v1/customers', { query: { query } }),
   get: (id: string) => apiRequest<CustomerResponse>(`/api/v1/customers/${id}`),
+  getOrigins: () => apiRequest<CustomerOriginsResponse>('/api/v1/customers/origins'),
+  geocodeMissing: () =>
+    apiRequest<GeocodeMissingResultResponse>('/api/v1/customers/geocode-missing', {
+      method: 'POST',
+    }),
   create: (payload: UpsertCustomerRequest) =>
     apiRequest<CustomerResponse>('/api/v1/customers', { method: 'POST', body: payload }),
   update: (id: string, payload: UpsertCustomerRequest) =>

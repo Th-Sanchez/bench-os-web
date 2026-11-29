@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  MapPin,
   MessageCircle,
   Pencil,
   Plus,
@@ -25,6 +26,7 @@ import { customersApi, ordersApi } from '@/lib/api/endpoints';
 import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import type { ServiceOrderItemResponse, ServiceOrderResponse } from '@/lib/types/api';
+import { formatCustomerFullAddress } from '@/lib/utils/address';
 import {
   buildWhatsappDirectUrl,
   formatBRL,
@@ -159,6 +161,12 @@ export default function CustomerProfilePage({
                 {formatDate(customer.createdAt, locale)}
               </span>
             </div>
+            {formatCustomerFullAddress(customer) && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                {formatCustomerFullAddress(customer)}
+              </p>
+            )}
             {customer.notes && <p className="mt-1.5 text-xs text-slate-600">{customer.notes}</p>}
           </div>
         </div>

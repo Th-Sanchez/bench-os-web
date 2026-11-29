@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  MapPin,
   MessageCircle,
   Pencil,
   Plus,
@@ -13,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { CustomerFormModal } from '@/components/customers/CustomerFormModal';
+import { CustomerOriginsPanel } from '@/components/customers/CustomerOriginsPanel';
 import {
   Button,
   Card,
@@ -26,6 +28,7 @@ import { ApiError } from '@/lib/api/http';
 import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import type { CustomerResponse } from '@/lib/types/api';
+import { formatCustomerShortLocation } from '@/lib/utils/address';
 import { buildWhatsappDirectUrl, formatDate, maskCpfCnpj, maskPhoneBR } from '@/lib/utils/masks';
 
 export default function CustomersPage() {
@@ -34,6 +37,7 @@ export default function CustomersPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 
+  const [activeTab, setActiveTab] = useState<'list' | 'origins'>('list');
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerResponse | null>(null);
@@ -68,20 +72,53 @@ export default function CustomersPage() {
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={isReadOnly}
-          onClick={() => {
-            setEditing(null);
-            setFormOpen(true);
-          }}
-        >
-          <UserPlus className="h-4 w-4" />
-          {locale === 'en' ? 'New Customer' : 'Novo Cliente'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('list')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                activeTab === 'list'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              {locale === 'en' ? 'Customers' : 'Lista'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('origins')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                activeTab === 'origins'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              {locale === 'en' ? 'Map & Origins' : 'Mapa & Bairros'}
+            </button>
+          </div>
+
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={isReadOnly}
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            <UserPlus className="h-4 w-4" />
+            {locale === 'en' ? 'New Customer' : 'Novo Cliente'}
+          </Button>
+        </div>
       </div>
 
+      {activeTab === 'origins' ? (
+        <CustomerOriginsPanel />
+      ) : (
+        <>
       <div className="relative max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
@@ -90,8 +127,8 @@ export default function CustomersPage() {
           onChange={(e) => setSearch(e.target.value)}
           placeholder={
             locale === 'en'
-              ? 'Search by name, phone or document...'
-              : 'Buscar por nome, telefone ou CPF/CNPJ...'
+              ? 'Search by name, phone, neighborhood or city...'
+              : 'Buscar por nome, telefone, bairro ou cidade...'
           }
           className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
         />
@@ -124,6 +161,7 @@ export default function CustomersPage() {
                 <tr>
                   <th className="px-4 py-3">{locale === 'en' ? 'Name' : 'Nome'}</th>
                   <th className="px-4 py-3">{locale === 'en' ? 'Phone / WhatsApp' : 'Telefone'}</th>
+                  <th className="px-4 py-3">{locale === 'en' ? 'Location' : 'Bairro / Cidade'}</th>
                   <th className="px-4 py-3">CPF / CNPJ</th>
                   <th className="px-4 py-3">{locale === 'en' ? 'Registered' : 'Cadastro'}</th>
                   <th className="px-4 py-3 text-right">{t.common.actions}</th>
@@ -132,6 +170,7 @@ export default function CustomersPage() {
               <tbody className="divide-y divide-slate-200">
                 {customers.map((customer) => {
                   const waUrl = buildWhatsappDirectUrl(customer.phone);
+                  const shortLocation = formatCustomerShortLocation(customer);
                   return (
                     <tr key={customer.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-4 py-3">
@@ -147,6 +186,16 @@ export default function CustomersPage() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap font-mono text-xs text-slate-700">
                         {maskPhoneBR(customer.phone)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600">
+                        {shortLocation ? (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                            <span className="truncate max-w-[200px]">{shortLocation}</span>
+                          </span>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap font-mono text-xs text-slate-600">
                         {customer.document ? maskCpfCnpj(customer.document) : '—'}
@@ -201,6 +250,8 @@ export default function CustomersPage() {
             </table>
           </div>
         </Card>
+      )}
+        </>
       )}
 
       <CustomerFormModal
