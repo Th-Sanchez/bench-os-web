@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import {
   Archive,
   BookOpen,
@@ -20,12 +21,14 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { SubscriptionStatusBanner } from '@/components/billing/SubscriptionStatusBanner';
 import { Button } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ordersApi } from '@/lib/api/endpoints';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { useI18n } from '@/lib/i18n/I18nProvider';
-import { canAccessFinance } from '@/lib/utils/permissions';
+import { canAccessFinance, getWaitingDays } from '@/lib/utils/permissions';
 
 interface NavItem {
   href: string;
@@ -33,12 +36,15 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   ownerOnly?: boolean;
   exact?: boolean;
+  badgeCount?: number;
+  badgeVariant?: 'amber' | 'red';
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { session, signOut } = useAuth();
+  const { isReadOnly } = useSubscriptionAccess();
   const { locale, toggleLocale, t } = useI18n();
   const toast = useToast();
 
@@ -48,10 +54,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const role = session?.user.role;
 
+  const staleSummaryQuery = useQuery({
+    queryKey: ['bench-queue', 'stale-sidebar-summary'],
+    queryFn: () =>
+      ordersApi.listBenchQueue({
+        status: ['READY_FOR_PICKUP', 'REJECTED'],
+        page: 0,
+        size: 100,
+      }),
+    enabled: Boolean(session),
+    staleTime: 30_000,
+  });
+
+  const abandonmentSummaryQuery = useQuery({
+    queryKey: ['bench-queue', 'abandonment-eligible-summary'],
+    queryFn: () => ordersApi.listAbandonmentEligible({ page: 0, size: 1 }),
+    enabled: Boolean(session),
+    staleTime: 30_000,
+  });
+
+  const { staleBadgeCount, hasDiscardEligible } = useMemo(() => {
+    const waitingItems = staleSummaryQuery.data?.content ?? [];
+    const rejectedCount = waitingItems.filter((i) => i.status === 'REJECTED').length;
+    const staleOver30ReadyCount = waitingItems.filter(
+      (i) => i.status === 'READY_FOR_PICKUP' && getWaitingDays(i) >= 30
+    ).length;
+    const eligibleDiscardCount = abandonmentSummaryQuery.data?.totalElements ?? 0;
+    return {
+      staleBadgeCount: Math.max(eligibleDiscardCount, staleOver30ReadyCount + rejectedCount),
+      hasDiscardEligible: eligibleDiscardCount > 0,
+    };
+  }, [staleSummaryQuery.data, abandonmentSummaryQuery.data]);
+
   const navItems: NavItem[] = [
     { href: '/workbench', label: t.nav.workbench, icon: LayoutGrid },
     { href: '/orders', label: t.nav.orders, icon: ClipboardList, exact: true },
-    { href: '/orders/stale', label: t.nav.stale, icon: Archive },
+    {
+      href: '/orders/stale',
+      label: t.nav.stale,
+      icon: Archive,
+      badgeCount: staleBadgeCount,
+      badgeVariant: hasDiscardEligible ? 'red' : 'amber',
+    },
     { href: '/customers', label: t.nav.customers, icon: Users },
     { href: '/finance', label: t.nav.finance, icon: Wallet, ownerOnly: true },
     { href: '/parts', label: t.nav.parts, icon: Package },
@@ -126,12 +170,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="p-3">
-        <Link href="/orders/new" onClick={() => setMobileMenuOpen(false)}>
-          <Button variant="primary" size="md" className="w-full justify-center">
+        {isReadOnly ? (
+          <Button
+            variant="primary"
+            size="md"
+            disabled
+            className="w-full justify-center"
+            title={
+              locale === 'en'
+                ? 'Read-only mode active'
+                : 'Modo somente leitura ativo — regularize o plano para criar novas OS'
+            }
+          >
             <Plus className="h-4 w-4" />
             {t.nav.newOrder}
           </Button>
-        </Link>
+        ) : (
+          <Link href="/orders/new" onClick={() => setMobileMenuOpen(false)}>
+            <Button variant="primary" size="md" className="w-full justify-center">
+              <Plus className="h-4 w-4" />
+              {t.nav.newOrder}
+            </Button>
+          </Link>
+        )}
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1">
@@ -150,7 +211,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }`}
             >
               <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
-              <span className="truncate">{item.label}</span>
+              <span className="flex-1 truncate">{item.label}</span>
+              {item.badgeCount != null && item.badgeCount > 0 && (
+                <span
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none ${
+                    item.badgeVariant === 'red'
+                      ? 'bg-red-600 text-white'
+                      : 'bg-amber-500 text-white'
+                  }`}
+                >
+                  {item.badgeCount > 99 ? '99+' : item.badgeCount}
+                </span>
+              )}
             </Link>
           );
         })}
@@ -246,6 +318,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
+
+      <SubscriptionStatusBanner />
 
       <main className="mx-auto max-w-[1600px] px-4 py-6 lg:px-6">{children}</main>
     </div>

@@ -2,18 +2,23 @@ import { apiRequest, bffAuthRequest } from './http';
 import type {
   ArrivePartRequestRequest,
   AssignTechnicianRequest,
+  BillingMethod,
+  CheckoutResponse,
   ClientSession,
   CreateFinancialTransactionRequest,
   CreatePartRequestRequest,
   CreateServiceOrderRequest,
   CreateUserRequest,
   CreateWarrantyReturnRequest,
+  CustomerOriginsResponse,
   CustomerResponse,
   DailyCashClosingResponse,
   DeliverItemRequest,
   FinancialSummaryResponse,
   FinancialTransactionResponse,
   ForgotPasswordRequest,
+  GeocodeMissingResultResponse,
+  InvoiceResponse,
   ItemPaymentSummaryResponse,
   ItemPhotoResponse,
   ItemStatus,
@@ -27,11 +32,13 @@ import type {
   PartRequestResponse,
   PartRequestStatus,
   PartRequestSummaryResponse,
+  PlanCode,
   RegisterTenantRequest,
   RepairProfitabilityResponse,
   ResetPasswordRequest,
   ServiceOrderItemResponse,
   ServiceOrderResponse,
+  SubscriptionResponse,
   SupplierResponse,
   TechnicianOptionResponse,
   TenantModuleResponse,
@@ -41,6 +48,7 @@ import type {
   TransactionStatus,
   TransactionType,
   TransitionItemStatusRequest,
+  UpdateEstimatedCompletionDateRequest,
   UpdateItemQuoteRequest,
   UpdatePartRequestRequest,
   UpdateShopBrandingRequest,
@@ -140,6 +148,11 @@ export const customersApi = {
   search: (query?: string) =>
     apiRequest<CustomerResponse[]>('/api/v1/customers', { query: { query } }),
   get: (id: string) => apiRequest<CustomerResponse>(`/api/v1/customers/${id}`),
+  getOrigins: () => apiRequest<CustomerOriginsResponse>('/api/v1/customers/origins'),
+  geocodeMissing: () =>
+    apiRequest<GeocodeMissingResultResponse>('/api/v1/customers/geocode-missing', {
+      method: 'POST',
+    }),
   create: (payload: UpsertCustomerRequest) =>
     apiRequest<CustomerResponse>('/api/v1/customers', { method: 'POST', body: payload }),
   update: (id: string, payload: UpsertCustomerRequest) =>
@@ -197,6 +210,19 @@ export const ordersApi = {
       method: 'PATCH',
       body: payload,
     }),
+
+  updateEstimatedCompletionDate: (
+    orderId: string,
+    itemId: string,
+    payload: UpdateEstimatedCompletionDateRequest
+  ) =>
+    apiRequest<ServiceOrderItemResponse>(
+      `/api/v1/orders/${orderId}/items/${itemId}/estimated-completion-date`,
+      {
+        method: 'PATCH',
+        body: payload,
+      }
+    ),
 
   transitionStatus: (orderId: string, itemId: string, payload: TransitionItemStatusRequest) =>
     apiRequest<ServiceOrderItemResponse>(`/api/v1/orders/${orderId}/items/${itemId}/status`, {
@@ -350,4 +376,27 @@ export const financeApi = {
 
 export const integrationsApi = {
   listModules: () => apiRequest<TenantModuleResponse[]>('/api/v1/integrations/modules'),
+};
+
+export const billingApi = {
+  getSubscription: () => apiRequest<SubscriptionResponse>('/api/v1/billing/subscription'),
+
+  startCheckout: (payload: { planCode: PlanCode; billingMethod?: BillingMethod }) =>
+    apiRequest<CheckoutResponse>('/api/v1/billing/checkout', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  changePlan: (payload: { planCode: PlanCode; billingMethod?: BillingMethod }) =>
+    apiRequest<SubscriptionResponse>('/api/v1/billing/change-plan', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  cancelSubscription: () =>
+    apiRequest<SubscriptionResponse>('/api/v1/billing/cancel', {
+      method: 'POST',
+    }),
+
+  listInvoices: () => apiRequest<InvoiceResponse[]>('/api/v1/billing/invoices'),
 };

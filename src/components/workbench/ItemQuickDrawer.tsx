@@ -254,7 +254,15 @@ export function ItemQuickDrawer({
                         onClick={() => transitionMutation.mutate(target)}
                       >
                         <Wrench className="h-3.5 w-3.5" />
-                        {t.status[target]}
+                        {target === 'QUOTE_SENT'
+                          ? currentStatus === 'DIAGNOSING'
+                            ? locale === 'en'
+                              ? 'Send Quote'
+                              : 'Enviar Orçamento'
+                            : locale === 'en'
+                              ? 'Reopen Quote'
+                              : 'Reabrir Orçamento'
+                          : t.status[target]}
                       </Button>
                     ))}
                   </div>

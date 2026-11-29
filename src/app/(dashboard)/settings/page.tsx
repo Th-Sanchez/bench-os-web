@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  CalendarDays,
   ClipboardCheck,
+  CreditCard,
   Globe,
   ImagePlus,
   KeyRound,
@@ -27,6 +30,7 @@ import {
   UserX,
   X,
 } from 'lucide-react';
+import { BillingSettingsPanel } from '@/components/settings/BillingSettingsPanel';
 import {
   Button,
   Card,
@@ -48,7 +52,13 @@ import {
   usePrintPreferences,
   type LabelPrintFormat,
 } from '@/lib/settings/PrintPreferencesContext';
-import type { CommissionBasis, Role, UserResponse, WhatsappMessageStage } from '@/lib/types/api';
+import type {
+  CommissionBasis,
+  DayOfWeek,
+  Role,
+  UserResponse,
+  WhatsappMessageStage,
+} from '@/lib/types/api';
 import {
   formatCurrencyInput,
   maskCurrencyBRL,
@@ -56,6 +66,11 @@ import {
   parseCurrencyBRL,
 } from '@/lib/utils/masks';
 import { canManageShopSettings, canManageTeam } from '@/lib/utils/permissions';
+import {
+  DEFAULT_WORKING_DAYS,
+  WEEKDAY_CHIPS,
+  formatWorkingDaysSummary,
+} from '@/lib/utils/workingDays';
 
 const TEMPLATE_PLACEHOLDERS = [
   { api: '{customerName}', ptBr: '{nomeCliente}' },
@@ -132,18 +147,20 @@ function resizeImageFileToDataUrl(file: File, maxSize = 256): Promise<string> {
   });
 }
 
-type SettingsTab = 'workshop' | 'operations' | 'team' | 'device';
+type SettingsTab = 'workshop' | 'operations' | 'team' | 'billing' | 'device';
 
-export default function SettingsPage() {
+function SettingsPageContent() {
   const { locale, setLocale, t } = useI18n();
   const { session } = useAuth();
   const { labelFormat, setLabelFormat } = usePrintPreferences();
+  const searchParams = useSearchParams();
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const role = session?.user.role;
   const isOwnerRole = canManageShopSettings(role);
   const canTeam = canManageTeam(role);
+  const requestedTab = searchParams.get('tab') as SettingsTab | null;
   const [selectedTab, setSelectedTab] = useState<SettingsTab | null>(null);
 
   const settingsQuery = useQuery({
@@ -160,6 +177,8 @@ export default function SettingsPage() {
   // Operational settings draft overrides (null = fall back to server value)
   const [defaultLaborDraft, setDefaultLaborDraft] = useState<string | null>(null);
   const [defaultDaysDraft, setDefaultDaysDraft] = useState<string | null>(null);
+  const [workingDaysDraft, setWorkingDaysDraft] = useState<DayOfWeek[] | null>(null);
+  const [dailyCapacityDraft, setDailyCapacityDraft] = useState<string | null>(null);
   const [abandonmentDaysDraft, setAbandonmentDaysDraft] = useState<string | null>(null);
   const [waIntakeDraft, setWaIntakeDraft] = useState<string | null>(null);
   const [waQuoteDraft, setWaQuoteDraft] = useState<string | null>(null);
@@ -187,6 +206,14 @@ export default function SettingsPage() {
     defaultLaborDraft ?? (serverSettings ? formatCurrencyInput(serverSettings.defaultLaborCost) : '');
   const defaultDays =
     defaultDaysDraft ?? (serverSettings ? String(serverSettings.defaultEstimatedDays) : '3');
+  const workingDays: DayOfWeek[] =
+    workingDaysDraft ??
+    (serverSettings?.workingDays && serverSettings.workingDays.length > 0
+      ? serverSettings.workingDays
+      : DEFAULT_WORKING_DAYS);
+  const dailyCapacityInput =
+    dailyCapacityDraft ??
+    (serverSettings?.dailyRepairCapacity != null ? String(serverSettings.dailyRepairCapacity) : '');
   const abandonmentDays =
     abandonmentDaysDraft ?? (serverSettings ? String(serverSettings.abandonmentDays) : '180');
   const waIntake = toDisplayTemplate(
@@ -275,10 +302,15 @@ export default function SettingsPage() {
   const [commissionDraft, setCommissionDraft] = useState('0');
 
   const saveSettingsMutation = useMutation({
-    mutationFn: () =>
-      tenantSettingsApi.update({
+    mutationFn: () => {
+      const parsedCapacity = Number.parseInt(dailyCapacityInput.replace(/\D/g, ''), 10);
+      const hasCapacity = Number.isFinite(parsedCapacity) && parsedCapacity >= 1;
+      return tenantSettingsApi.update({
         defaultLaborCost: parseCurrencyBRL(defaultLaborInput),
         defaultEstimatedDays: Math.max(1, Number.parseInt(defaultDays, 10) || 3),
+        workingDays,
+        dailyRepairCapacity: hasCapacity ? parsedCapacity : null,
+        clearDailyRepairCapacity: !hasCapacity,
         abandonmentDays: Math.max(30, Number.parseInt(abandonmentDays, 10) || 180),
         whatsappIntakeTemplate: toApiTemplate(waIntake.trim()) || undefined,
         whatsappQuoteTemplate: toApiTemplate(waQuote.trim()),
@@ -290,10 +322,13 @@ export default function SettingsPage() {
         pixReceiverCity: pixReceiverCity.trim(),
         technicianAssignmentEnabled,
         commissionBasis,
-      }),
+      });
+    },
     onSuccess: async () => {
       setDefaultLaborDraft(null);
       setDefaultDaysDraft(null);
+      setWorkingDaysDraft(null);
+      setDailyCapacityDraft(null);
       setAbandonmentDaysDraft(null);
       setWaIntakeDraft(null);
       setWaQuoteDraft(null);
@@ -633,6 +668,19 @@ export default function SettingsPage() {
           },
         ]
       : []),
+    ...(isOwnerRole
+      ? [
+          {
+            id: 'billing' as SettingsTab,
+            label: locale === 'en' ? 'Plan & Billing' : 'Plano & Assinatura',
+            subtitle:
+              locale === 'en'
+                ? 'Current plan, invoices & cancellation'
+                : 'Plano atual, faturas e cancelamento',
+            Icon: CreditCard,
+          },
+        ]
+      : []),
     {
       id: 'device' as SettingsTab,
       label: locale === 'en' ? 'Printing & Language' : 'Impressão & Idioma',
@@ -644,9 +692,10 @@ export default function SettingsPage() {
     },
   ];
 
+  const desiredTab = selectedTab ?? requestedTab;
   const activeTab: SettingsTab =
-    selectedTab && visibleTabs.some((tab) => tab.id === selectedTab)
-      ? selectedTab
+    desiredTab && visibleTabs.some((tab) => tab.id === desiredTab)
+      ? desiredTab
       : visibleTabs[0].id;
 
   return (
@@ -760,7 +809,7 @@ export default function SettingsPage() {
                   <Spinner />
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                       <Field label={locale === 'en' ? 'Default labor cost (R$)' : 'Mão de obra padrão (R$)'}>
                         <input
                           type="text"
@@ -770,12 +819,39 @@ export default function SettingsPage() {
                           className={`${inputClassName} font-mono`}
                         />
                       </Field>
-                      <Field label={locale === 'en' ? 'Default turnaround (days)' : 'Prazo padrão após aprovação (dias)'}>
+                      <Field
+                        label={
+                          locale === 'en'
+                            ? 'Default turnaround (working days)'
+                            : 'Prazo padrão (dias úteis)'
+                        }
+                      >
                         <input
                           type="text"
                           inputMode="numeric"
                           value={defaultDays}
                           onChange={(e) => setDefaultDaysDraft(maskInteger(e.target.value, 3))}
+                          className={`${inputClassName} font-mono`}
+                        />
+                      </Field>
+                      <Field
+                        label={
+                          locale === 'en'
+                            ? 'Max appliances / day (optional)'
+                            : 'Limite de aparelhos / dia'
+                        }
+                        hint={
+                          locale === 'en'
+                            ? 'Blank = unlimited. Auto-shifts to next open day.'
+                            : 'Vazio = ilimitado. Lotado, joga p/ próximo dia útil.'
+                        }
+                      >
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={dailyCapacityInput}
+                          onChange={(e) => setDailyCapacityDraft(maskInteger(e.target.value, 3))}
+                          placeholder={locale === 'en' ? 'Unlimited' : 'Ilimitado'}
                           className={`${inputClassName} font-mono`}
                         />
                       </Field>
@@ -788,6 +864,62 @@ export default function SettingsPage() {
                           className={`${inputClassName} font-mono`}
                         />
                       </Field>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                          <CalendarDays className="h-4 w-4 text-blue-600" />
+                          {locale === 'en'
+                            ? 'Workshop Working Days'
+                            : 'Dias de Funcionamento da Oficina'}
+                        </div>
+                        <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                          {formatWorkingDaysSummary(workingDays, locale)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {WEEKDAY_CHIPS.map((chip) => {
+                          const selected = workingDays.includes(chip.day);
+                          const fullName = locale === 'en' ? chip.fullEn : chip.fullPt;
+                          return (
+                            <button
+                              key={chip.day}
+                              type="button"
+                              aria-pressed={selected}
+                              aria-label={fullName}
+                              title={fullName}
+                              onClick={() => {
+                                if (selected) {
+                                  if (workingDays.length <= 1) {
+                                    toast.warning(
+                                      locale === 'en'
+                                        ? 'Keep at least one working day selected.'
+                                        : 'Mantenha pelo menos um dia útil selecionado.'
+                                    );
+                                    return;
+                                  }
+                                  setWorkingDaysDraft(workingDays.filter((d) => d !== chip.day));
+                                } else {
+                                  setWorkingDaysDraft([...workingDays, chip.day]);
+                                }
+                              }}
+                              className={`flex h-10 w-10 items-center justify-center rounded-xl border text-xs font-bold transition-all ${
+                                selected
+                                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                                  : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800'
+                              }`}
+                            >
+                              {locale === 'en' ? chip.letterEn : chip.letterPt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {locale === 'en'
+                          ? 'When a quote is approved, the estimated date counts only selected working days (skipping days off).'
+                          : 'Ao aprovar um orçamento (interno ou via /track), a data prevista soma apenas os dias marcados acima, pulando domingos e folgas.'}
+                      </p>
                     </div>
 
                     <Field
@@ -1706,7 +1838,10 @@ export default function SettingsPage() {
             </>
           )}
 
-          {/* ==================== TAB 4: PRINTING & LANGUAGE ==================== */}
+          {/* ==================== TAB 4: PLAN & BILLING ==================== */}
+          {activeTab === 'billing' && isOwnerRole && <BillingSettingsPanel />}
+
+          {/* ==================== TAB 5: PRINTING & LANGUAGE ==================== */}
           {activeTab === 'device' && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Card className="p-5 space-y-3">
@@ -1943,5 +2078,13 @@ export default function SettingsPage() {
         </Field>
       </Modal>
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <SettingsPageContent />
+    </Suspense>
   );
 }

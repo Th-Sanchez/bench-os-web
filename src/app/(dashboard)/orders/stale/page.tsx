@@ -21,7 +21,7 @@ import type { OrderItemQueueResponse } from '@/lib/types/api';
 import { buildWhatsappDirectUrl, formatDate } from '@/lib/utils/masks';
 import { getWaitingDays } from '@/lib/utils/permissions';
 
-type StaleFilter = 'ALL' | '30' | '90' | 'ELIGIBLE';
+type StaleFilter = 'ALL' | 'REJECTED' | '30' | '90' | 'ELIGIBLE';
 
 export default function StaleOrdersPage() {
   const { locale, t } = useI18n();
@@ -75,26 +75,35 @@ export default function StaleOrdersPage() {
     [eligibleQuery.data]
   );
 
+  const waitingItems = useMemo(() => waitingQuery.data?.content ?? [], [waitingQuery.data]);
+  const rejectedCount = useMemo(
+    () => waitingItems.filter((item) => item.status === 'REJECTED').length,
+    [waitingItems]
+  );
+
   const items = useMemo(() => {
     const base =
       filter === 'ELIGIBLE'
         ? eligibleQuery.data?.content ?? []
-        : waitingQuery.data?.content ?? [];
+        : waitingItems;
 
     return base
       .map((item) => ({ item, waitingDays: getWaitingDays(item) }))
-      .filter(({ waitingDays }) => {
+      .filter(({ item, waitingDays }) => {
+        if (filter === 'REJECTED') return item.status === 'REJECTED';
         if (filter === '30') return waitingDays >= 30;
         if (filter === '90') return waitingDays >= 90;
         return true;
       })
       .sort((a, b) => b.waitingDays - a.waitingDays);
-  }, [filter, eligibleQuery.data, waitingQuery.data]);
+  }, [filter, eligibleQuery.data, waitingItems]);
 
   function openReminderWhatsapp(item: OrderItemQueueResponse, waitingDays: number) {
     const message =
       locale === 'en'
-        ? `Hello ${item.customerName ?? ''}! Your ${item.applianceType} (${item.brand}, tag #${item.tag}) has been ready for pickup for ${waitingDays} days. Please contact us to schedule pickup.`
+        ? item.status === 'REJECTED'
+          ? `Hello ${item.customerName ?? ''}! Your ${item.applianceType} (${item.brand}, tag #${item.tag}) with a rejected quote has been waiting for pickup for ${waitingDays} days. Please contact us to schedule pickup.`
+          : `Hello ${item.customerName ?? ''}! Your ${item.applianceType} (${item.brand}, tag #${item.tag}) has been ready for pickup for ${waitingDays} days. Please contact us to schedule pickup.`
         : `Olá ${item.customerName ?? ''}! Seu aparelho ${item.applianceType} ${item.brand} (etiqueta #${item.tag}) está aguardando retirada há ${waitingDays} dias em nossa oficina. Entre em contato para combinarmos a retirada.`;
     const url = buildWhatsappDirectUrl(item.customerPhone, message);
     if (!url) {
@@ -131,7 +140,20 @@ export default function StaleOrdersPage() {
       <div className="flex flex-wrap gap-2">
         {(
           [
-            { key: 'ALL', label: locale === 'en' ? 'All waiting' : 'Todos aguardando' },
+            {
+              key: 'ALL',
+              label:
+                locale === 'en'
+                  ? `All waiting (${waitingItems.length})`
+                  : `Todos aguardando (${waitingItems.length})`,
+            },
+            {
+              key: 'REJECTED',
+              label:
+                locale === 'en'
+                  ? `Rejected (${rejectedCount})`
+                  : `Recusados (${rejectedCount})`,
+            },
             { key: '30', label: '+30 dias' },
             { key: '90', label: '+90 dias' },
             {

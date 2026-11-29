@@ -28,6 +28,7 @@ import { ItemQuickDrawer } from '@/components/workbench/ItemQuickDrawer';
 import { ordersApi } from '@/lib/api/endpoints';
 import { ApiError } from '@/lib/api/http';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import {
   ACTIVE_BENCH_STATUSES,
   ITEM_STATUS_STYLES,
@@ -71,6 +72,7 @@ export default function WorkbenchPage() {
   const router = useRouter();
   const { locale, t } = useI18n();
   const { session } = useAuth();
+  const { isReadOnly } = useSubscriptionAccess();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -132,15 +134,16 @@ export default function WorkbenchPage() {
     return map;
   }, [allItems]);
 
-  const staleCount = useMemo(
+  const staleOver30ReadyCount = useMemo(
     () =>
       allItems.filter(
-        (item) =>
-          (item.status === 'READY_FOR_PICKUP' || item.status === 'REJECTED') &&
-          getWaitingDays(item) >= 30
+        (item) => item.status === 'READY_FOR_PICKUP' && getWaitingDays(item) >= 30
       ).length,
     [allItems]
   );
+
+  const rejectedWaitingCount = countsByStatus.get('REJECTED') ?? 0;
+  const staleAttentionCount = staleOver30ReadyCount + rejectedWaitingCount;
 
   const overdueCount = useMemo(
     () =>
@@ -214,11 +217,19 @@ export default function WorkbenchPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {staleCount > 0 && (
+          {staleAttentionCount > 0 && (
             <Link href="/orders/stale">
               <Button variant="outline" size="sm" className="border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
                 <Archive className="h-3.5 w-3.5" />
-                {staleCount} {locale === 'en' ? 'stale (+30d)' : 'parados (+30d)'}
+                {staleOver30ReadyCount > 0 && rejectedWaitingCount > 0
+                  ? locale === 'en'
+                    ? `${staleAttentionCount} stale/rejected`
+                    : `${staleOver30ReadyCount} parados · ${rejectedWaitingCount} ${rejectedWaitingCount === 1 ? 'recusado' : 'recusados'}`
+                  : rejectedWaitingCount > 0
+                    ? locale === 'en'
+                      ? `${rejectedWaitingCount} rejected`
+                      : `${rejectedWaitingCount} ${rejectedWaitingCount === 1 ? 'recusado' : 'recusados'}`
+                    : `${staleOver30ReadyCount} ${locale === 'en' ? 'stale (+30d)' : 'parados (+30d)'}`}
               </Button>
             </Link>
           )}
@@ -257,12 +268,19 @@ export default function WorkbenchPage() {
               {locale === 'en' ? 'Table' : 'Tabela'}
             </button>
           </div>
-          <Link href="/orders/new">
-            <Button variant="primary" size="sm">
+          {isReadOnly ? (
+            <Button variant="primary" size="sm" disabled>
               <Plus className="h-4 w-4" />
               {t.nav.newOrder}
             </Button>
-          </Link>
+          ) : (
+            <Link href="/orders/new">
+              <Button variant="primary" size="sm">
+                <Plus className="h-4 w-4" />
+                {t.nav.newOrder}
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -319,35 +337,38 @@ export default function WorkbenchPage() {
           />
         </div>
 
-        {viewMode === 'table' && (
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setStatusFilter('ALL')}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                statusFilter === 'ALL'
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {t.common.all} ({allItems.length})
-            </button>
-            {KANBAN_STATUSES.map((status) => (
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setStatusFilter('ALL')}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              statusFilter === 'ALL'
+                ? 'border-slate-900 bg-slate-900 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {t.common.all} ({allItems.length})
+          </button>
+          {KANBAN_STATUSES.map((status) => {
+            const isActive = statusFilter === status;
+            const style = ITEM_STATUS_STYLES[status];
+            return (
               <button
                 key={status}
                 type="button"
-                onClick={() => setStatusFilter(status)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                  statusFilter === status
+                onClick={() => setStatusFilter(isActive ? 'ALL' : status)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  isActive
                     ? 'border-blue-600 bg-blue-600 text-white'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
+                {!isActive && <span className={`h-2 w-2 rounded-full ${style.dot}`} />}
                 {t.status[status]} ({countsByStatus.get(status) ?? 0})
               </button>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </div>
       </div>
 
       {/* Main Content */}
@@ -381,10 +402,11 @@ export default function WorkbenchPage() {
         />
       ) : viewMode === 'kanban' ? (
         <div className="bench-scrollbar flex gap-3.5 overflow-x-auto pb-4">
-          {KANBAN_STATUSES.map((status) => {
+          {(statusFilter === 'ALL' ? KANBAN_STATUSES : [statusFilter]).map((status) => {
             const columnItems = filteredItems.filter((item) => item.status === status);
             const style = ITEM_STATUS_STYLES[status];
             const isDropTarget = dragOverColumn === status;
+            const isFocusedSingleColumn = statusFilter !== 'ALL';
 
             return (
               <div
@@ -400,7 +422,9 @@ export default function WorkbenchPage() {
                   e.preventDefault();
                   handleDropOnColumn(status);
                 }}
-                className={`flex w-72 shrink-0 flex-col rounded-xl border border-t-4 bg-slate-100/75 transition-colors ${style.columnAccent} ${
+                className={`flex flex-col rounded-xl border border-t-4 bg-slate-100/75 transition-colors ${
+                  isFocusedSingleColumn ? 'w-full' : 'w-72 shrink-0'
+                } ${style.columnAccent} ${
                   isDropTarget ? 'border-blue-500 bg-blue-50/50 ring-2 ring-blue-400/40' : 'border-slate-200'
                 }`}
               >
@@ -411,12 +435,29 @@ export default function WorkbenchPage() {
                       {t.status[status]}
                     </h2>
                   </div>
-                  <span className="rounded-md bg-white px-2 py-0.5 font-mono text-xs font-bold text-slate-700 shadow-2xs">
-                    {columnItems.length}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {isFocusedSingleColumn && (
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilter('ALL')}
+                        className="text-xs font-semibold text-blue-600 hover:underline"
+                      >
+                        {locale === 'en' ? 'Show all columns' : 'Ver todas as colunas'}
+                      </button>
+                    )}
+                    <span className="rounded-md bg-white px-2 py-0.5 font-mono text-xs font-bold text-slate-700 shadow-2xs">
+                      {columnItems.length}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex-1 space-y-2.5 px-2.5 pb-3 min-h-[220px]">
+                <div
+                  className={`flex-1 px-2.5 pb-3 min-h-[220px] ${
+                    isFocusedSingleColumn
+                      ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 content-start'
+                      : 'space-y-2.5'
+                  }`}
+                >
                   {columnItems.map((item) => {
                     const overdue =
                       status !== 'READY_FOR_PICKUP' &&
@@ -426,8 +467,10 @@ export default function WorkbenchPage() {
                     return (
                       <div
                         key={item.id}
-                        draggable
-                        onDragStart={() => setDraggingItem(item)}
+                        draggable={!isReadOnly}
+                        onDragStart={() => {
+                          if (!isReadOnly) setDraggingItem(item);
+                        }}
                         onDragEnd={() => {
                           setDraggingItem(null);
                           setDragOverColumn(null);
@@ -476,7 +519,7 @@ export default function WorkbenchPage() {
                     );
                   })}
                   {columnItems.length === 0 && (
-                    <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-300/70 text-xs text-slate-400">
+                    <div className="col-span-full flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-300/70 text-xs text-slate-400">
                       {locale === 'en' ? 'Drop item here' : 'Sem aparelhos'}
                     </div>
                   )}

@@ -46,11 +46,13 @@ import {
 } from '@/lib/utils/financeExport';
 import { formatBRL, formatDate, getMonthRange, toIsoDate } from '@/lib/utils/masks';
 import { canAccessFinance } from '@/lib/utils/permissions';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { formatTransactionDescription } from '@/lib/utils/transactionDescription';
 
 export default function FinancePage() {
   const { locale, t } = useI18n();
   const { session } = useAuth();
+  const { isReadOnly } = useSubscriptionAccess();
   const toast = useToast();
 
   const now = new Date();
@@ -253,7 +255,12 @@ export default function FinancePage() {
               {locale === 'en' ? 'Print A4' : 'Extrato A4'}
             </Button>
 
-            <Button variant="primary" size="sm" onClick={() => setTxModalOpen(true)}>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={isReadOnly}
+              onClick={() => setTxModalOpen(true)}
+            >
               <Plus className="h-4 w-4" />
               {locale === 'en' ? 'New Entry' : 'Novo Lançamento'}
             </Button>

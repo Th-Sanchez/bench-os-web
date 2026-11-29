@@ -15,6 +15,9 @@ describe('upstreamApi allowlist', () => {
     expect(resolveAllowedBackendPath(['parts-catalog', 'seed-defaults'])).toBe(
       '/api/v1/parts-catalog/seed-defaults'
     );
+    expect(resolveAllowedBackendPath(['billing', 'subscription'])).toBe(
+      '/api/v1/billing/subscription'
+    );
   });
 
   it('blocks disallowed prefixes, traversal attempts, and invalid characters', () => {

@@ -21,6 +21,7 @@ import {
   WarrantyBadge,
 } from '@/components/ui/Primitives';
 import { ordersApi } from '@/lib/api/endpoints';
+import { useSubscriptionAccess } from '@/lib/billing/useSubscriptionAccess';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import type { ItemStatus } from '@/lib/types/api';
 import { formatBRL, formatDate, maskPhoneBR } from '@/lib/utils/masks';
@@ -42,6 +43,7 @@ const FILTER_STATUSES: (ItemStatus | 'ALL')[] = [
 
 export default function OrdersListPage() {
   const { locale, t } = useI18n();
+  const { isReadOnly } = useSubscriptionAccess();
   const [page, setPage] = useState(0);
   const [orderNumberInput, setOrderNumberInput] = useState('');
   const [statusFilter, setStatusFilter] = useState<ItemStatus | 'ALL'>('ALL');
@@ -85,12 +87,19 @@ export default function OrdersListPage() {
             <RefreshCw className="h-3.5 w-3.5" />
             {t.common.refresh}
           </Button>
-          <Link href="/orders/new">
-            <Button variant="primary" size="sm">
+          {isReadOnly ? (
+            <Button variant="primary" size="sm" disabled>
               <Plus className="h-4 w-4" />
               {t.nav.newOrder}
             </Button>
-          </Link>
+          ) : (
+            <Link href="/orders/new">
+              <Button variant="primary" size="sm">
+                <Plus className="h-4 w-4" />
+                {t.nav.newOrder}
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 

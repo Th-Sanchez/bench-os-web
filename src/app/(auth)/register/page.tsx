@@ -8,12 +8,19 @@ import { Button, Card, Field, inputClassName } from '@/components/ui/Primitives'
 import { ApiError } from '@/lib/api/http';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useI18n } from '@/lib/i18n/I18nProvider';
-import { maskCpfCnpj, maskPhoneBR, unmaskDigits } from '@/lib/utils/masks';
+import {
+  isValidBrazilianPhone,
+  isValidCpfOrCnpj,
+  maskCpfCnpj,
+  maskPhoneBR,
+  unmaskCpfCnpj,
+  unmaskDigits,
+} from '@/lib/utils/masks';
 
 export default function RegisterPage() {
   const router = useRouter();
   const { registerShop } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const [shopName, setShopName] = useState('');
   const [document, setDocument] = useState('');
@@ -22,16 +29,38 @@ export default function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ document?: string; phone?: string }>({});
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+
+    const nextFieldErrors: { document?: string; phone?: string } = {};
+    if (!isValidCpfOrCnpj(document)) {
+      nextFieldErrors.document =
+        locale === 'en'
+          ? 'Enter a valid CPF (11 digits) or CNPJ (14 digits).'
+          : 'Informe um CPF ou CNPJ válido.';
+    }
+    if (!isValidBrazilianPhone(phone)) {
+      nextFieldErrors.phone =
+        locale === 'en'
+          ? 'Enter a valid Brazilian phone number with area code (DDD).'
+          : 'Informe um telefone brasileiro válido com DDD.';
+    }
+    if (nextFieldErrors.document || nextFieldErrors.phone) {
+      setFieldErrors(nextFieldErrors);
+      setError(nextFieldErrors.document ?? nextFieldErrors.phone ?? null);
+      return;
+    }
+
+    setFieldErrors({});
     setSubmitting(true);
     try {
       await registerShop({
         shopName: shopName.trim(),
-        document: unmaskDigits(document),
+        document: unmaskCpfCnpj(document),
         phone: unmaskDigits(phone),
         ownerName: ownerName.trim(),
         email: email.trim().toLowerCase(),
@@ -39,7 +68,16 @@ export default function RegisterPage() {
       });
       router.replace('/workbench');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t.common.errorGeneric);
+      if (err instanceof ApiError && err.problem?.errors) {
+        const firstFieldError = Object.values(err.problem.errors)[0];
+        setFieldErrors({
+          document: err.problem.errors.document,
+          phone: err.problem.errors.phone,
+        });
+        setError(firstFieldError || err.message);
+      } else {
+        setError(err instanceof ApiError ? err.message : t.common.errorGeneric);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -72,22 +110,32 @@ export default function RegisterPage() {
         </Field>
 
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <Field label={t.auth.documentLabel} required>
+          <Field label={t.auth.documentLabel} required error={fieldErrors.document}>
             <input
               type="text"
               required
               value={document}
-              onChange={(e) => setDocument(maskCpfCnpj(e.target.value))}
-              placeholder="00.000.000/0001-00"
+              onChange={(e) => {
+                setDocument(maskCpfCnpj(e.target.value));
+                if (fieldErrors.document) {
+                  setFieldErrors((prev) => ({ ...prev, document: undefined }));
+                }
+              }}
+              placeholder="000.000.000-00 ou 00.000.000/0001-00"
               className={`${inputClassName} font-mono`}
             />
           </Field>
-          <Field label={t.auth.phoneLabel} required>
+          <Field label={t.auth.phoneLabel} required error={fieldErrors.phone}>
             <input
               type="text"
               required
               value={phone}
-              onChange={(e) => setPhone(maskPhoneBR(e.target.value))}
+              onChange={(e) => {
+                setPhone(maskPhoneBR(e.target.value));
+                if (fieldErrors.phone) {
+                  setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                }
+              }}
               placeholder="(11) 99999-9999"
               className={`${inputClassName} font-mono`}
             />

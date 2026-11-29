@@ -11,6 +11,7 @@ const ALLOWED_V1_PREFIXES = [
   'part-requests',
   'finance',
   'integrations',
+  'billing',
 ] as const;
 
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
