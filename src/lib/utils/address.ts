@@ -47,6 +47,7 @@ export interface AddressLike {
   zipCode?: string | null;
   street?: string | null;
   streetNumber?: string | null;
+  addressComplement?: string | null;
   neighborhood?: string | null;
   city?: string | null;
   state?: string | null;
@@ -64,11 +65,16 @@ export function formatCustomerShortLocation(addr: AddressLike): string | null {
 }
 
 export function formatCustomerFullAddress(addr: AddressLike): string | null {
-  const line1 = addr.street
+  const streetBase = addr.street
     ? addr.streetNumber
       ? `${addr.street}, ${addr.streetNumber}`
       : addr.street
     : null;
+  const line1 = streetBase
+    ? addr.addressComplement
+      ? `${streetBase} - ${addr.addressComplement}`
+      : streetBase
+    : addr.addressComplement || null;
   const line2 = formatCustomerShortLocation(addr);
   const cep = addr.zipCode ? `CEP ${maskCepBR(addr.zipCode)}` : null;
   const combined = [line1, line2, cep].filter(Boolean);

@@ -32,6 +32,7 @@ function CustomerFormInner({
   const [zipCode, setZipCode] = useState(customer?.zipCode ? maskCepBR(customer.zipCode) : '');
   const [street, setStreet] = useState(customer?.street ?? '');
   const [streetNumber, setStreetNumber] = useState(customer?.streetNumber ?? '');
+  const [addressComplement, setAddressComplement] = useState(customer?.addressComplement ?? '');
   const [neighborhood, setNeighborhood] = useState(customer?.neighborhood ?? '');
   const [city, setCity] = useState(customer?.city ?? '');
   const [stateUf, setStateUf] = useState(customer?.state ?? '');
@@ -64,6 +65,7 @@ function CustomerFormInner({
         zipCode: unmaskDigits(zipCode) || undefined,
         street: street.trim() || undefined,
         streetNumber: streetNumber.trim() || undefined,
+        addressComplement: addressComplement.trim() || undefined,
         neighborhood: neighborhood.trim() || undefined,
         city: city.trim() || undefined,
         state: stateUf.trim().toUpperCase().slice(0, 2) || undefined,
@@ -240,6 +242,25 @@ function CustomerFormInner({
               </Field>
             </div>
           </div>
+
+          <Field
+            label={
+              locale === 'en'
+                ? `Complement / Apt (${t.common.optional})`
+                : `Complemento (${t.common.optional})`
+            }
+          >
+            <input
+              type="text"
+              value={addressComplement}
+              onChange={(e) => setAddressComplement(e.target.value)}
+              placeholder={
+                locale === 'en' ? 'e.g. Apt 4B, Suite 200...' : 'Ex: Apto 42, Bloco B, Fundos...'
+              }
+              maxLength={120}
+              className={`${inputClassName} bg-white`}
+            />
+          </Field>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
             <div className="sm:col-span-9">
