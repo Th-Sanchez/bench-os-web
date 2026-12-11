@@ -237,6 +237,27 @@ export function ItemQuickDrawer({
                     </div>
                   </div>
                 )}
+                {fullItem?.quoteParts && fullItem.quoteParts.length > 0 && (
+                  <div className="mt-2.5 space-y-1 rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {locale === 'en' ? 'Itemized parts' : 'Peças do orçamento'}
+                    </p>
+                    {fullItem.quoteParts.map((part, idx) => (
+                      <div
+                        key={`${part.partCatalogId ?? part.name}-${idx}`}
+                        className="flex items-baseline justify-between gap-2"
+                      >
+                        <span className="text-slate-700">
+                          {part.quantity > 1 ? `${part.quantity}× ` : ''}
+                          {part.name}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                          {formatBRL(part.lineTotal, locale)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {nextStatuses.length > 0 && (

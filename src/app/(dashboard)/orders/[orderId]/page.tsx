@@ -867,6 +867,28 @@ export default function OrderDetailPage({
                     {formatBRL(activeItem.partsCost, locale)}
                   </span>
                 </div>
+                {activeItem.quoteParts && activeItem.quoteParts.length > 0 && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 space-y-1.5 text-xs">
+                    {activeItem.quoteParts.map((part, idx) => (
+                      <div
+                        key={`${part.partCatalogId ?? part.name}-${idx}`}
+                        className="flex items-baseline justify-between gap-2"
+                      >
+                        <span className="text-slate-700">
+                          {part.name}
+                          {part.quantity > 1 && (
+                            <span className="ml-1.5 font-mono text-[11px] text-slate-500">
+                              ({part.quantity}× {formatBRL(part.unitPrice, locale)})
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                          {formatBRL(part.lineTotal, locale)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-600">
                   <span>{locale === 'en' ? 'Discount' : 'Desconto'}</span>
                   <span className="font-mono font-semibold text-red-600">

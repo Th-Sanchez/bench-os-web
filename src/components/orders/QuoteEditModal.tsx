@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Layers, Package, Plus, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { Layers, Minus, Package, Plus, Sparkles, Star, Trash2 } from 'lucide-react';
 import { Button, Field, Modal, inputClassName } from '@/components/ui/Primitives';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ordersApi, partsCatalogApi } from '@/lib/api/endpoints';
@@ -11,6 +11,7 @@ import { useI18n } from '@/lib/i18n/I18nProvider';
 import type {
   PartCatalogResponse,
   QuoteOptionRequest,
+  QuotePartRequest,
   ServiceOrderItemResponse,
 } from '@/lib/types/api';
 import {
@@ -35,6 +36,15 @@ interface OptionDraft {
   discountInput: string;
   warrantyDays: string;
   recommended: boolean;
+}
+
+interface QuotePartDraft {
+  localId: string;
+  partCatalogId: string | null;
+  name: string;
+  quantity: number;
+  unitPriceInput: string;
+  unitCostInput: string;
 }
 
 function QuoteEditInner({
@@ -62,7 +72,17 @@ function QuoteEditInner({
   );
   const [discountInput, setDiscountInput] = useState(formatCurrencyInput(item.discount));
   const [warrantyDays, setWarrantyDays] = useState(String(item.warrantyDays || 90));
-  const [appliedParts, setAppliedParts] = useState<PartCatalogResponse[]>([]);
+  const nextPartIdRef = useRef(0);
+  const [quotePartDrafts, setQuotePartDrafts] = useState<QuotePartDraft[]>(() =>
+    (item.quoteParts ?? []).map((p, idx) => ({
+      localId: `saved-${idx}`,
+      partCatalogId: p.partCatalogId ?? null,
+      name: p.name,
+      quantity: Math.max(1, p.quantity),
+      unitPriceInput: formatCurrencyInput(p.unitPrice),
+      unitCostInput: formatCurrencyInput(p.unitCost),
+    }))
+  );
   const [showAllParts, setShowAllParts] = useState(false);
 
   const initialOptions: OptionDraft[] = (item.quoteOptions ?? []).map((opt) => ({
@@ -187,43 +207,127 @@ function QuoteEditInner({
   const hiddenOtherCount = Math.max(0, allPartsSorted.length - matchingParts.length);
   const diagnosisPrefix = locale === 'pt-BR' ? 'Troca de' : 'Replace';
 
-  function handleApplyPart(part: PartCatalogResponse) {
-    const currentParts = parseCurrencyBRL(partsInput);
-    const currentActual = parseCurrencyBRL(actualPartsInput);
-    const nextParts = Math.max(0, Math.round((currentParts + Number(part.suggestedPrice)) * 100) / 100);
-    const nextActual = Math.max(0, Math.round((currentActual + Number(part.averageCost)) * 100) / 100);
+  function makeLocalPartId() {
+    nextPartIdRef.current += 1;
+    return `part-${nextPartIdRef.current}`;
+  }
 
-    setPartsInput(formatCurrencyInput(nextParts));
-    setActualPartsInput(formatCurrencyInput(nextActual));
-    setAppliedParts((prev) => [...prev, part]);
+  function handleApplyPart(part: PartCatalogResponse) {
+    setQuotePartDrafts((prev) => {
+      const existingIdx = prev.findIndex(
+        (d) =>
+          (d.partCatalogId && d.partCatalogId === part.id) ||
+          d.name.trim().toLowerCase() === part.name.trim().toLowerCase()
+      );
+      if (existingIdx >= 0) {
+        return prev.map((d, idx) =>
+          idx === existingIdx ? { ...d, quantity: Math.min(999, d.quantity + 1) } : d
+        );
+      }
+
+      const nextList: QuotePartDraft[] = [...prev];
+      const currentParts = parseCurrencyBRL(partsInput);
+      const currentActual = parseCurrencyBRL(actualPartsInput);
+      if (prev.length === 0 && (currentParts > 0 || currentActual > 0)) {
+        nextList.push({
+          localId: makeLocalPartId(),
+          partCatalogId: null,
+          name: locale === 'en' ? 'Previous parts' : 'Peças anteriores',
+          quantity: 1,
+          unitPriceInput: partsInput || formatCurrencyInput(currentParts),
+          unitCostInput: actualPartsInput || formatCurrencyInput(currentActual),
+        });
+      }
+
+      nextList.push({
+        localId: makeLocalPartId(),
+        partCatalogId: part.id,
+        name: part.name,
+        quantity: 1,
+        unitPriceInput: formatCurrencyInput(Number(part.suggestedPrice)),
+        unitCostInput: formatCurrencyInput(Number(part.averageCost)),
+      });
+      return nextList;
+    });
     setDiagnosis((prev) => appendPartToDiagnosis(prev, part.name, diagnosisPrefix));
   }
 
-  function handleRemoveAppliedPart(indexToRemove: number) {
-    const removed = appliedParts[indexToRemove];
+  function handleAddCustomPart() {
+    setQuotePartDrafts((prev) => {
+      const nextList: QuotePartDraft[] = [...prev];
+      const currentParts = parseCurrencyBRL(partsInput);
+      const currentActual = parseCurrencyBRL(actualPartsInput);
+      if (prev.length === 0 && (currentParts > 0 || currentActual > 0)) {
+        nextList.push({
+          localId: makeLocalPartId(),
+          partCatalogId: null,
+          name: locale === 'en' ? 'Previous parts' : 'Peças anteriores',
+          quantity: 1,
+          unitPriceInput: partsInput || formatCurrencyInput(currentParts),
+          unitCostInput: actualPartsInput || formatCurrencyInput(currentActual),
+        });
+      }
+      nextList.push({
+        localId: makeLocalPartId(),
+        partCatalogId: null,
+        name: '',
+        quantity: 1,
+        unitPriceInput: '',
+        unitCostInput: '',
+      });
+      return nextList;
+    });
+  }
+
+  function handleUpdateQuotePart(localId: string, patch: Partial<QuotePartDraft>) {
+    setQuotePartDrafts((prev) =>
+      prev.map((d) => (d.localId === localId ? { ...d, ...patch } : d))
+    );
+  }
+
+  function handleRemoveQuotePart(localId: string) {
+    const removed = quotePartDrafts.find((d) => d.localId === localId);
     if (!removed) return;
 
-    const nextApplied = appliedParts.filter((_, idx) => idx !== indexToRemove);
-    const currentParts = parseCurrencyBRL(partsInput);
-    const currentActual = parseCurrencyBRL(actualPartsInput);
-    const nextParts = Math.max(0, Math.round((currentParts - Number(removed.suggestedPrice)) * 100) / 100);
-    const nextActual = Math.max(0, Math.round((currentActual - Number(removed.averageCost)) * 100) / 100);
+    const nextList = quotePartDrafts.filter((d) => d.localId !== localId);
+    setQuotePartDrafts(nextList);
 
-    setPartsInput(formatCurrencyInput(nextParts));
-    setActualPartsInput(formatCurrencyInput(nextActual));
-    setAppliedParts(nextApplied);
+    if (nextList.length === 0) {
+      setPartsInput('0,00');
+      setActualPartsInput('0,00');
+    }
 
-    const stillHasSamePart = nextApplied.some(
-      (part) => part.name.trim().toLowerCase() === removed.name.trim().toLowerCase()
-    );
-    if (!stillHasSamePart) {
-      setDiagnosis((prev) => removePartFromDiagnosis(prev, removed.name, diagnosisPrefix));
+    if (removed.name.trim()) {
+      const stillHasSamePart = nextList.some(
+        (d) => d.name.trim().toLowerCase() === removed.name.trim().toLowerCase()
+      );
+      if (!stillHasSamePart) {
+        setDiagnosis((prev) => removePartFromDiagnosis(prev, removed.name, diagnosisPrefix));
+      }
     }
   }
 
+  const hasItemizedParts = quotePartDrafts.length > 0;
+  const itemizedPartsTotal = useMemo(() => {
+    const sum = quotePartDrafts.reduce(
+      (acc, d) => acc + d.quantity * parseCurrencyBRL(d.unitPriceInput),
+      0
+    );
+    return Math.round(sum * 100) / 100;
+  }, [quotePartDrafts]);
+  const itemizedActualTotal = useMemo(() => {
+    const sum = quotePartDrafts.reduce(
+      (acc, d) => acc + d.quantity * parseCurrencyBRL(d.unitCostInput),
+      0
+    );
+    return Math.round(sum * 100) / 100;
+  }, [quotePartDrafts]);
+
   const labor = parseCurrencyBRL(laborInput);
-  const parts = parseCurrencyBRL(partsInput);
-  const actualParts = parseCurrencyBRL(actualPartsInput);
+  const parts = hasItemizedParts ? itemizedPartsTotal : parseCurrencyBRL(partsInput);
+  const actualParts = hasItemizedParts
+    ? itemizedActualTotal
+    : parseCurrencyBRL(actualPartsInput);
   const discount = parseCurrencyBRL(discountInput);
   const total = Math.max(0, Math.round((labor + parts - discount) * 100) / 100);
   const netProfit = Math.round((total - actualParts) * 100) / 100;
@@ -246,6 +350,15 @@ function QuoteEditInner({
       }
       const primaryOpt =
         quoteOptionsPayload.find((o) => o.recommended) ?? quoteOptionsPayload[0];
+      const quotePartsPayload: QuotePartRequest[] = primaryOpt
+        ? []
+        : quotePartDrafts.map((d) => ({
+            partCatalogId: d.partCatalogId,
+            name: d.name.trim(),
+            quantity: Math.max(1, d.quantity),
+            unitPrice: parseCurrencyBRL(d.unitPriceInput),
+            unitCost: parseCurrencyBRL(d.unitCostInput),
+          }));
       return ordersApi.updateQuote(orderId, item.id, {
         technicalDiagnosis: diagnosis.trim() || undefined,
         laborCost: primaryOpt ? primaryOpt.laborCost : labor,
@@ -256,6 +369,7 @@ function QuoteEditInner({
           ? (primaryOpt.warrantyDays ?? 90)
           : (Number.parseInt(warrantyDays, 10) || 90),
         quoteOptions: quoteOptionsPayload,
+        quoteParts: quotePartsPayload,
       });
     },
     onSuccess: async () => {
@@ -277,6 +391,26 @@ function QuoteEditInner({
     },
   });
 
+  function handleSaveClick() {
+    if (!multiOptionMode && quotePartDrafts.some((d) => !d.name.trim())) {
+      toast.error(
+        locale === 'en'
+          ? 'Enter a name for all added parts.'
+          : 'Informe o nome de todas as peças adicionadas.'
+      );
+      return;
+    }
+    if (!multiOptionMode && labor + parts - discount < 0) {
+      toast.error(
+        locale === 'en'
+          ? 'Discount cannot exceed labor + parts cost.'
+          : 'O desconto não pode ser maior que mão de obra + peças.'
+      );
+      return;
+    }
+    saveMutation.mutate();
+  }
+
   return (
     <Modal
       open
@@ -292,7 +426,7 @@ function QuoteEditInner({
           <Button
             variant="primary"
             loading={saveMutation.isPending}
-            onClick={() => saveMutation.mutate()}
+            onClick={handleSaveClick}
           >
             {t.common.save}
           </Button>
@@ -340,6 +474,13 @@ function QuoteEditInner({
               <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                 {displayedParts.map((part) => {
                   const isExact = classifyPartForAppliance(part, item.applianceType) === 'exact';
+                  const inQuoteQty = quotePartDrafts
+                    .filter(
+                      (d) =>
+                        (d.partCatalogId && d.partCatalogId === part.id) ||
+                        d.name.trim().toLowerCase() === part.name.trim().toLowerCase()
+                    )
+                    .reduce((sum, d) => sum + d.quantity, 0);
                   return (
                     <button
                       key={part.id}
@@ -356,30 +497,162 @@ function QuoteEditInner({
                       <span className="font-mono text-blue-700">
                         {formatBRL(part.suggestedPrice, locale)}
                       </span>
+                      {inQuoteQty > 0 && (
+                        <span className="rounded-full bg-blue-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white leading-none">
+                          ×{inQuoteQty}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
             )}
+          </div>
+        )}
 
-            {appliedParts.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 border-t border-slate-200 pt-2">
-                {appliedParts.map((part, idx) => (
-                  <span
-                    key={`${part.id}-${idx}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800"
-                  >
-                    {part.name} ({formatBRL(part.suggestedPrice, locale)})
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveAppliedPart(idx)}
-                      className="rounded-full p-0.5 text-blue-600 hover:bg-blue-200/70 hover:text-blue-900"
-                      aria-label={`Remover ${part.name}`}
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
+        {!multiOptionMode && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                  {locale === 'en' ? 'Itemized Parts' : 'Peças do Orçamento'}
+                </p>
+                {hasItemizedParts && (
+                  <span className="font-mono text-xs font-bold text-blue-700">
+                    {formatBRL(itemizedPartsTotal, locale)}
                   </span>
-                ))}
+                )}
+              </div>
+              <Button variant="outline" size="sm" onClick={handleAddCustomPart}>
+                <Plus className="h-3.5 w-3.5 text-blue-600" />
+                {locale === 'en' ? 'Custom part' : 'Peça avulsa'}
+              </Button>
+            </div>
+
+            {quotePartDrafts.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {locale === 'en'
+                  ? 'Click catalog parts above or "+ Custom part" to record individual part prices.'
+                  : 'Clique nas peças do catálogo acima ou em "+ Peça avulsa" para registrar o valor individual de cada peça.'}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {quotePartDrafts.map((draft, idx) => {
+                  const lineTotal =
+                    Math.round(draft.quantity * parseCurrencyBRL(draft.unitPriceInput) * 100) /
+                    100;
+                  return (
+                    <div
+                      key={draft.localId}
+                      className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={draft.name}
+                          onChange={(e) =>
+                            handleUpdateQuotePart(draft.localId, { name: e.target.value })
+                          }
+                          placeholder={
+                            locale === 'en'
+                              ? `Part #${idx + 1} name`
+                              : `Nome da peça #${idx + 1} (ex: Magnetron)`
+                          }
+                          className={`${inputClassName} flex-1`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveQuotePart(draft.localId)}
+                          className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-100"
+                          aria-label={locale === 'en' ? 'Remove part' : 'Remover peça'}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:items-end">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                            {locale === 'en' ? 'Quantity' : 'Quantidade'}
+                          </label>
+                          <div className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-50 px-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateQuotePart(draft.localId, {
+                                  quantity: Math.max(1, draft.quantity - 1),
+                                })
+                              }
+                              className="rounded p-1 text-slate-600 hover:bg-slate-200"
+                              aria-label="Diminuir quantidade"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="w-8 text-center font-mono text-xs font-bold text-slate-900">
+                              {draft.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateQuotePart(draft.localId, {
+                                  quantity: Math.min(999, draft.quantity + 1),
+                                })
+                              }
+                              className="rounded p-1 text-slate-600 hover:bg-slate-200"
+                              aria-label="Aumentar quantidade"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                            {locale === 'en' ? 'Unit price — Client (R$)' : 'Valor — Cliente (R$)'}
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={draft.unitPriceInput}
+                            onChange={(e) =>
+                              handleUpdateQuotePart(draft.localId, {
+                                unitPriceInput: maskCurrencyBRL(e.target.value),
+                              })
+                            }
+                            placeholder="0,00"
+                            className={`${inputClassName} font-mono`}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                            {locale === 'en' ? 'Unit cost — Internal (R$)' : 'Custo — Interno (R$)'}
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={draft.unitCostInput}
+                            onChange={(e) =>
+                              handleUpdateQuotePart(draft.localId, {
+                                unitCostInput: maskCurrencyBRL(e.target.value),
+                              })
+                            }
+                            placeholder="0,00"
+                            className={`${inputClassName} font-mono`}
+                          />
+                        </div>
+                      </div>
+
+                      {draft.quantity > 1 && (
+                        <p className="text-right font-mono text-[11px] font-semibold text-blue-700">
+                          {locale === 'en' ? 'Line subtotal:' : 'Subtotal da peça:'}{' '}
+                          {formatBRL(lineTotal, locale)}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -401,51 +674,97 @@ function QuoteEditInner({
 
         {!multiOptionMode ? (
           <>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label={locale === 'en' ? 'Labor cost (R$)' : 'Mão de obra (R$)'}>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={laborInput}
-                  onChange={(e) => setLaborInput(maskCurrencyBRL(e.target.value))}
-                  placeholder="0,00"
-                  className={`${inputClassName} font-mono`}
-                />
-              </Field>
-              <Field label={locale === 'en' ? 'Parts charged to customer (R$)' : 'Peças cobradas do cliente (R$)'}>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={partsInput}
-                  onChange={(e) => setPartsInput(maskCurrencyBRL(e.target.value))}
-                  placeholder="0,00"
-                  className={`${inputClassName} font-mono`}
-                />
-              </Field>
-              <Field
-                label={locale === 'en' ? 'Actual internal parts cost (R$)' : 'Custo real das peças (interno · R$)'}
-                hint={locale === 'en' ? 'Hidden from customer receipt & /track' : 'Oculto do cliente e do /track'}
-              >
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={actualPartsInput}
-                  onChange={(e) => setActualPartsInput(maskCurrencyBRL(e.target.value))}
-                  placeholder="0,00"
-                  className={`${inputClassName} font-mono`}
-                />
-              </Field>
-              <Field label={locale === 'en' ? 'Discount (R$)' : 'Desconto (R$)'}>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={discountInput}
-                  onChange={(e) => setDiscountInput(maskCurrencyBRL(e.target.value))}
-                  placeholder="0,00"
-                  className={`${inputClassName} font-mono`}
-                />
-              </Field>
-            </div>
+            {hasItemizedParts ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label={locale === 'en' ? 'Labor cost (R$)' : 'Mão de obra (R$)'}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={laborInput}
+                      onChange={(e) => setLaborInput(maskCurrencyBRL(e.target.value))}
+                      placeholder="0,00"
+                      className={`${inputClassName} font-mono`}
+                    />
+                  </Field>
+                  <Field label={locale === 'en' ? 'Discount (R$)' : 'Desconto (R$)'}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={discountInput}
+                      onChange={(e) => setDiscountInput(maskCurrencyBRL(e.target.value))}
+                      placeholder="0,00"
+                      className={`${inputClassName} font-mono`}
+                    />
+                  </Field>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+                  <div>
+                    <span className="text-slate-500">
+                      {locale === 'en' ? 'Parts sum (client): ' : 'Soma das peças (cliente): '}
+                    </span>
+                    <span className="font-mono font-bold text-slate-900">
+                      {formatBRL(itemizedPartsTotal, locale)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">
+                      {locale === 'en' ? 'Internal parts cost: ' : 'Custo real das peças: '}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-700">
+                      {formatBRL(itemizedActualTotal, locale)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label={locale === 'en' ? 'Labor cost (R$)' : 'Mão de obra (R$)'}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={laborInput}
+                    onChange={(e) => setLaborInput(maskCurrencyBRL(e.target.value))}
+                    placeholder="0,00"
+                    className={`${inputClassName} font-mono`}
+                  />
+                </Field>
+                <Field label={locale === 'en' ? 'Parts charged to customer (R$)' : 'Peças cobradas do cliente (R$)'}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={partsInput}
+                    onChange={(e) => setPartsInput(maskCurrencyBRL(e.target.value))}
+                    placeholder="0,00"
+                    className={`${inputClassName} font-mono`}
+                  />
+                </Field>
+                <Field
+                  label={locale === 'en' ? 'Actual internal parts cost (R$)' : 'Custo real das peças (interno · R$)'}
+                  hint={locale === 'en' ? 'Hidden from customer receipt & /track' : 'Oculto do cliente e do /track'}
+                >
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={actualPartsInput}
+                    onChange={(e) => setActualPartsInput(maskCurrencyBRL(e.target.value))}
+                    placeholder="0,00"
+                    className={`${inputClassName} font-mono`}
+                  />
+                </Field>
+                <Field label={locale === 'en' ? 'Discount (R$)' : 'Desconto (R$)'}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={discountInput}
+                    onChange={(e) => setDiscountInput(maskCurrencyBRL(e.target.value))}
+                    placeholder="0,00"
+                    className={`${inputClassName} font-mono`}
+                  />
+                </Field>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-end justify-between gap-3">
               <Field label={locale === 'en' ? 'Warranty (days)' : 'Garantia (dias)'}>
