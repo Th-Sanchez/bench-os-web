@@ -199,6 +199,41 @@ export function PrintableWarrantyReceipt({
                   <strong>Serviço / Diagnóstico:</strong> {item.technicalDiagnosis}
                 </p>
               )}
+              {item.quoteParts && item.quoteParts.length > 0 && (
+                <div className="mt-1.5 rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[11px]">
+                  <p className="font-bold uppercase tracking-wider text-slate-600 text-[9.5px]">
+                    Peças e Serviço
+                  </p>
+                  <div className="mt-0.5 space-y-0.5">
+                    {item.quoteParts.map((part, idx) => (
+                      <div
+                        key={`${part.partCatalogId ?? part.name}-${idx}`}
+                        className="flex items-baseline justify-between gap-2"
+                      >
+                        <span>
+                          {part.quantity > 1 ? `${part.quantity}× ` : ''}
+                          {part.name}
+                        </span>
+                        <span className="font-mono font-semibold">{formatBRL(part.lineTotal)}</span>
+                      </div>
+                    ))}
+                    {item.laborCost > 0 && (
+                      <div className="flex items-baseline justify-between gap-2 border-t border-dashed border-slate-300 pt-0.5 text-slate-700">
+                        <span>Mão de obra</span>
+                        <span className="font-mono font-semibold">{formatBRL(item.laborCost)}</span>
+                      </div>
+                    )}
+                    {item.discount > 0 && (
+                      <div className="flex items-baseline justify-between gap-2 border-t border-dashed border-slate-300 pt-0.5 text-emerald-700">
+                        <span>Desconto</span>
+                        <span className="font-mono font-semibold">
+                          - {formatBRL(item.discount)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
               {payments.length > 0 && (
                 <p>
                   <strong>Pagamento:</strong>{' '}

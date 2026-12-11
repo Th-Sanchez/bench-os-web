@@ -352,6 +352,7 @@ export interface ServiceOrderItemResponse {
   selectedQuoteOptionId?: string | null;
   selectedQuoteOptionLabel?: string | null;
   quoteOptions?: QuoteOptionResponse[];
+  quoteParts?: QuotePartResponse[];
   createdAt: string;
   updatedAt: string;
 }
@@ -481,6 +482,24 @@ export interface QuoteOptionResponse {
   recommended: boolean;
 }
 
+export interface QuotePartRequest {
+  partCatalogId?: string | null;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  unitCost?: number;
+}
+
+export interface QuotePartResponse {
+  partCatalogId: string | null;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  unitCost: number;
+  lineTotal: number;
+  lineCost: number;
+}
+
 export interface UpdateItemQuoteRequest {
   technicalDiagnosis?: string;
   laborCost: number;
@@ -489,6 +508,7 @@ export interface UpdateItemQuoteRequest {
   discount: number;
   warrantyDays?: number;
   quoteOptions?: QuoteOptionRequest[];
+  quoteParts?: QuotePartRequest[];
 }
 
 export interface PartCatalogResponse {
